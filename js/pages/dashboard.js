@@ -278,7 +278,7 @@
           title: 'Liability Assessment',
           done: (invConf ? 1 : 0) + (liabDone ? 1 : 0),
           total: 2,
-          status: !invConf ? 'Gate Blocked (#110)' : liabDone ? liab.decision : 'Pending Review',
+          status: !invConf ? 'Gate Blocked' : liabDone ? liab.decision : 'Pending Review',
           color: !invConf ? '#ef4444' : liabDone ? '#10b981' : '#f59e0b',
           openHref: `#/p/${p.slug}/claim/${c.slug}?tab=liability`,
           items: [
@@ -484,7 +484,7 @@
               <a href="#/p/${p.slug}/claim/${c.slug}?tab=policy" style="font-size:10.5px;color:var(--primary);font-weight:600">Details &rarr;</a>
             </div>
             <div class="cd-risk-list">
-              <div class="cd-risk-row"><span>Liability Status</span>${badgePill(invConf ? liab.decision : 'Blocked (#110)', invConf ? '#2563eb' : '#ef4444')}</div>
+              <div class="cd-risk-row"><span>Liability Status</span>${badgePill(invConf ? liab.decision : 'Blocked', invConf ? '#2563eb' : '#ef4444')}</div>
               <div class="cd-risk-row"><span>FIR / Police Verify</span>${badgePill(firDoc.status, firDoc.status === 'Verified' ? '#10b981' : '#f59e0b')}</div>
               <div class="cd-risk-row"><span>Policy &amp; Vehicle Check</span>${badgePill(policyVerified && vehVerified ? 'Verified' : 'Attention', policyVerified && vehVerified ? '#10b981' : '#ef4444')}</div>
               <div class="cd-risk-row"><span>Duplicate / Legal Check</span>${badgePill(dupClear ? (c.litigated ? 'Clear · Litigated' : 'Clear') : 'Review', dupClear ? '#10b981' : '#f59e0b')}</div>
@@ -636,7 +636,7 @@
 
           <section class="card" style="grid-column:1/-1">
             <div class="card-h">
-              <div class="grow"><h3>${icon('calendar', 13)} Statutory &amp; court deadlines (#230)</h3><p>MV Act, DAR 30-day statutory offer &amp; court compliance clocks</p></div>
+              <div class="grow"><h3>${icon('calendar', 13)} Statutory &amp; court deadlines</h3><p>MV Act, DAR 30-day statutory offer &amp; court compliance clocks</p></div>
               <a class="btn sm" href="#/p/${p.slug}/legal">Open Legal Desk</a>
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">
@@ -684,7 +684,7 @@
 
       return `
         ${!invConf ? `<div style="background:rgba(239,68,68,0.08);border:1px solid #ef4444;border-radius:8px;padding:8px 12px;color:#b91c1c;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-          <span><b>Validation Gate (#110):</b> Investigator appointment is pending confirmation. Liability &amp; quantum sign-off cannot proceed until confirmed.</span>
+          <span><b>Validation Gate:</b> Investigator appointment is pending confirmation. Liability &amp; quantum sign-off cannot proceed until confirmed.</span>
           <a class="btn sm" href="#/p/${p.slug}/claim/${c.slug}?tab=investigation">Confirm Appointment</a>
         </div>` : ''}
 

@@ -2131,7 +2131,7 @@
             <div>✓ Statutory Intimation Acknowledgement dispatched to Intimator (${esc(s.intimatorName || 'Intimator')}) via SMS (${esc(s.intimatorPhone || '—')})</div>
             ${!isLinkLater && !isNbnr ? `
               <div>✓ Intimation reference ${c.id} generated and sent to Claimant</div>
-              <div>ℹ Investigation referral triggers automatically upon claim registration (#73)</div>
+              <div>ℹ Investigation referral triggers automatically upon claim registration</div>
             ` : isLinkLater ? `
               <div>ℹ Record stored under Notification Bucket. Use "Link Policy" in Work Queue once policy details are known.</div>
             ` : `

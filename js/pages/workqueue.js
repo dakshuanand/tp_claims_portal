@@ -437,7 +437,7 @@
               TP.openModal(`
                 <div class="modal-h">
                   <div class="ico-tile" style="--c:#2563eb">${icon('calendar', 18)}</div>
-                  <h3>Create Task / Diary Reminder (#225)</h3>
+                  <h3>Create Task / Diary Reminder</h3>
                   <button class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button>
                 </div>
                 <div class="modal-b">
@@ -978,7 +978,7 @@
             TP.openModal(`
               <div class="modal-h">
                 <div class="ico-tile" style="--c:#f59e0b">${icon('clock', 18)}</div>
-                <h3>Place Claim on Hold / Pend (#227)</h3>
+                <h3>Place Claim on Hold / Pend</h3>
                 <button class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button>
               </div>
               <div class="modal-b">

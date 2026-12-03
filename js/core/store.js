@@ -325,24 +325,24 @@
     if (ns === 'liability_assessment' || ns === 'quantum_assessment') {
       const invConfirmed = c.investigatorAppointment && c.investigatorAppointment.confirmed;
       if (!invConfirmed) {
-        return { ok: false, reason: 'Blocked (#110): Investigator appointment not confirmed' };
+        return { ok: false, reason: 'Blocked: Investigator appointment not confirmed' };
       }
     }
 
     // Gating (#187, #188, #189): repudiated only reachable after approval
     if (ns === 'repudiated' && !opts.approved && !(c.denialDetails && c.denialDetails.approved)) {
-      return { ok: false, reason: 'Blocked (#187): Raise denial for Pending Approval before repudiating' };
+      return { ok: false, reason: 'Blocked: Raise denial for Pending Approval before repudiating' };
     }
 
     // Gating (#192-#197): closing requires a reason and zero open blockers
     if (ns === 'closed') {
       const closeReason = (note || (c.closureData && c.closureData.reason) || opts.reason || '').trim();
       if (!closeReason) {
-        return { ok: false, reason: 'Blocked (#193): Closure reason is required' };
+        return { ok: false, reason: 'Blocked: Closure reason is required' };
       }
       const chk = TP.closureChecklistStatus(c);
       if (!chk.canClose) {
-        return { ok: false, reason: 'Blocked (#197): ' + chk.blockers[0] };
+        return { ok: false, reason: 'Blocked: ' + chk.blockers[0] };
       }
     }
 
@@ -350,11 +350,11 @@
     if (ns === 'reopened') {
       const reopenReason = (note || (c.reopeningData && c.reopeningData.reopenReason) || opts.reason || '').trim();
       if (!reopenReason) {
-        return { ok: false, reason: 'Blocked (#198): Reopening reason is required' };
+        return { ok: false, reason: 'Blocked: Reopening reason is required' };
       }
       const resAmt = Number(opts.reserve) || Number(c.reserve) || 0;
       if (resAmt <= 0) {
-        return { ok: false, reason: 'Blocked (#200): Positive reserve must be re-created on reopen' };
+        return { ok: false, reason: 'Blocked: Positive reserve must be re-created on reopen' };
       }
       c.reserve = resAmt;
     }
@@ -389,7 +389,7 @@
           revisedAmount: Number(c.reserve),
           change: Number(c.reserve),
           date: TP.fmtDate(c.regDate),
-          reason: 'Initial baseline reserve created on claim registration (#50)',
+          reason: 'Initial baseline reserve created on claim registration',
           updatedBy: actor || c.handler || 'Claims Handler',
           approvalStatus: 'Within Handler DoA · Auto-approved'
         });
@@ -407,7 +407,7 @@
         dueDate: 'Scheduled: ' + TP.fmtDate(TP.addDays(today, 14)),
         status: 'Pending Confirmation'
       };
-      TP.addAudit(c, 'System (Automated)', 'Status -> ' + invSt.label, 'Automatic referral to Investigation on registration (#73)');
+      TP.addAudit(c, 'System (Automated)', 'Status -> ' + invSt.label, 'Automatic referral to Investigation on registration');
     }
 
     TP.touch();
@@ -915,12 +915,12 @@
       const regDt = c.regDate || safePast(today, -Math.max(1, c.ageDays || 1));
       if (c.prevReserve === undefined) c.prevReserve = Number(c.reserve || 0);
       if (!c.reserveRevisionDate) c.reserveRevisionDate = TP.fmtDate(regDt);
-      if (!c.reserveRevisionReason) c.reserveRevisionReason = 'Initial baseline reserve established on registration (#50).';
+      if (!c.reserveRevisionReason) c.reserveRevisionReason = 'Initial baseline reserve established on registration.';
       if (!c.reserveUpdatedBy) c.reserveUpdatedBy = handlerDisplay;
       if (!c.reserveHistory || !c.reserveHistory.length) {
         c.reserveHistory = [
           {
-            milestone: 'Initial Registration (#50)',
+            milestone: 'Initial Registration',
             prevAmount: 0,
             revisedAmount: Number(c.reserve || 0),
             change: Number(c.reserve || 0),

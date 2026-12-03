@@ -201,7 +201,7 @@
         <div class="c360-info-panel" id="claim-info-panel" style="display:${infoExpanded ? 'block' : 'none'}">
           <div class="c360-info-grid">
             <div class="c360-info-card">
-              <h5>Policy Details (#17, #20)</h5>
+              <h5>Policy Details</h5>
               <div class="c360-kv"><span>Policy No.</span><span class="mono">${esc(c.policy || 'Not captured (NBNR)')}</span></div>
               <div class="c360-kv"><span>Cover Type</span><span>${esc(c.status === 'nbnr' ? 'Pending verification' : pol.coverType)}</span></div>
               <div class="c360-kv"><span>Policy Period</span><span>${esc(c.status === 'nbnr' ? 'Pending verification' : pol.period)}</span></div>
@@ -212,7 +212,7 @@
             </div>
 
             <div class="c360-info-card">
-              <h5>Vehicle (#21) &amp; Accident</h5>
+              <h5>Vehicle &amp; Accident</h5>
               <div class="c360-kv"><span>Insured Vehicle</span><span class="mono">${esc(c.vehicle || 'Not captured')}</span></div>
               <div class="c360-kv"><span>Chassis / Engine</span><span class="mono">${esc(c.chassisNo || 'Not captured')} / ${esc(c.engineNo || 'Not captured')}</span></div>
               <div class="c360-kv"><span>Accident Date</span><span>${TP.fmtDate(c.accDate)}</span></div>
@@ -230,21 +230,21 @@
               <div class="c360-kv"><span>Victim / Claimant</span><span>${esc(c.claimant)}${c.age ? ` (${c.age}y, ${esc(c.gender)})` : ''}</span></div>
               <div class="c360-kv"><span>Occupation / Income</span><span>${esc(c.occupation || 'Not captured')} · ${c.monthlyIncome ? '₹' + TP.num(c.monthlyIncome) + '/m' : 'Not captured'}</span></div>
               <div class="c360-kv"><span>${c.loss === 'Death' ? 'Legal Heirs' : (c.loss === 'TP Property Damage' ? 'TPPD Summary' : 'Hospital & Injury')}</span><span>${esc(c.loss === 'Death' ? heirsTxt : injuryTxt)}</span></div>
-              <div class="c360-kv"><span>Handler / Nodal Officer (#71)</span><span>${esc(c.handler || p.user.name)} / ${esc(c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan')}</span></div>
+              <div class="c360-kv"><span>Handler / Nodal Officer</span><span>${esc(c.handler || p.user.name)} / ${esc(c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan')}</span></div>
             </div>
 
             <div class="c360-info-card">
-              <h5>Classification &amp; Links (#29–#31, #34)</h5>
+              <h5>Classification &amp; Links</h5>
               <div class="c360-kv"><span>Claim Category</span><span>${esc(cls.category)}</span></div>
               <div class="c360-kv"><span>EC Act 1923 Flag</span><span>${esc(cls.ecAct)}</span></div>
-              <div class="c360-kv"><span>Value Band (#34)</span><span>${esc(TP.fmtReserve(c) === 'Not set' ? 'Pending registration' : cls.valueBand)}</span></div>
-              <div class="c360-kv"><span>Event Ref (#29)</span><span>${esc(evt.eventRef)}</span></div>
-              <div class="c360-kv"><span>Linked OD Claim (#31)</span><span>${esc(evt.odClaim.no)} (${esc(evt.odClaim.status)})</span></div>
+              <div class="c360-kv"><span>Value Band</span><span>${esc(TP.fmtReserve(c) === 'Not set' ? 'Pending registration' : cls.valueBand)}</span></div>
+              <div class="c360-kv"><span>Event Ref</span><span>${esc(evt.eventRef)}</span></div>
+              <div class="c360-kv"><span>Linked OD Claim</span><span>${esc(evt.odClaim.no)} (${esc(evt.odClaim.status)})</span></div>
               <div class="c360-kv"><span>MACT Case No. / Court</span><span>${esc(c.caseNo || 'Not captured')} · ${esc(c.court || 'Not applicable')}</span></div>
             </div>
 
             <div class="c360-info-card" style="grid-column:span 2">
-              <h5>AI &amp; Claim Summary with Missing Information (#239)</h5>
+              <h5>AI &amp; Claim Summary with Missing Information</h5>
               <p style="margin:0 0 6px;color:var(--text);line-height:1.45">${esc(ai.summary)}</p>
               <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
                 <span style="font-weight:600;color:#b45309">Missing info:</span>
@@ -272,13 +272,13 @@
         const occInc = `${c.occupation || 'Not captured'} · Income: ${c.monthlyIncome ? '₹' + TP.num(c.monthlyIncome) + '/m' : 'Not captured'}`;
         const rows = [
           {
-            title: 'FNOL Source, Loss Particulars & Categorisation (#1–#3, #9, #10, #33, #34)',
+            title: 'FNOL Source, Loss Particulars & Categorisation',
             detail: `${c.type} (${c.loss}) · Value Band: ${TP.fmtReserve(c) === 'Not set' ? 'Pending registration' : ovEx.classification.valueBand} · Intimated: ${TP.fmtDate(c.initDate || c.accDate)} · Occ/Income: ${occInc}`,
             done: true,
             actionHtml: `<button type="button" class="btn sm" id="btn-edit-victim" ${ro}>${icon('edit', 12)} Edit Victim</button>`
           },
           {
-            title: 'Policy Fetch, In-Force 64VB, TP Cover, PA & LL Endorsements (#17–#20)',
+            title: 'Policy Fetch, In-Force 64VB, TP Cover, PA & LL Endorsements',
             detail: isIntOrNbnr
               ? `${c.policy || 'Policy not captured'} — Checks Pending (${val.length} queued)`
               : `${c.policy || 'Not captured'} · ${ovEx.policy.premiumStatus} · ${ovEx.policy.tppdLimit}`,
@@ -288,13 +288,13 @@
             actionHtml: `<button type="button" class="btn sm" data-open-activity="checks">${icon('shield', 12)} View Checks</button>`
           },
           {
-            title: 'Vehicle, DL, Ownership, Close Proximity, Authorisation, History & Duplicate (#21–#27)',
+            title: 'Vehicle, DL, Ownership, Close Proximity, Authorisation, History & Duplicate',
             detail: `Vehicle ${c.vehicle || 'Not captured'} · Driver: ${c.driver || 'Not captured'} · DL: ${c.driverDl || 'Not captured'} · Rel: ${c.driverRelationship || 'Not captured'} · ${passCnt}/${val.length} checks passed`,
             done: !!(c.driver && c.driver !== '—' && c.driverDl) && policyValidOk,
             actionHtml: `<button type="button" class="btn sm" id="btn-edit-driver" ${ro}>${icon('edit', 12)} Edit Driver</button>`
           },
           {
-            title: 'Police Station, FIR & Registration Intake (#33, #34)',
+            title: 'Police Station, FIR & Registration Intake',
             detail: `${c.city}, ${c.st} · PS: ${c.ps || 'Not captured'} · FIR: ${c.firNo || 'Not captured'} · ${c.regDate ? 'Registered: ' + TP.fmtDate(c.regDate) : 'Awaiting Registration'}`,
             done: !!(c.firNo && c.firNo !== 'FIR pending'),
             actionHtml: `<button type="button" class="btn sm" id="btn-edit-acc-fir" ${ro}>${icon('edit', 12)} Update FIR</button>`
@@ -338,7 +338,7 @@
         const fraudActive = !!(c.fraudReferral && c.fraudReferral.active);
         const rows = [
           {
-            title: 'Investigator Assignment, Appointment & Cost (#74, #77, #110)',
+            title: 'Investigator Assignment, Appointment & Cost',
             detail: `${inv.investigator.name} · Appointment: ${invConfirmed ? 'Confirmed' : 'Pending confirmation'} · Fee/Cost: ₹${TP.num(inv.cost.total)}`,
             done: invConfirmed,
             actionHtml: !invConfirmed
@@ -346,23 +346,23 @@
               : `<span class="chip green" style="font-size:10.5px">Confirmed</span>`
           },
           {
-            title: 'Accident Spot, Victim, Driver, Other Vehicles & Witnesses (#11, #36–#43)',
+            title: 'Accident Spot, Victim, Driver, Other Vehicles & Witnesses',
             detail: `${c.city} (${acc.secs}) · Other Veh: ${acc.otherVeh} · Hospital: ${c.hospital || 'Not captured'}`,
             done: activeStepIdx > 1 || !!c.invReportReceived
           },
           {
-            title: 'FIR, IAR, DAR, Charge Sheet, Panchnama, Forms III/IV, MVI & Mismatch Check (#60–#70)',
+            title: 'FIR, IAR, DAR, Charge Sheet, Panchnama, Forms III/IV, MVI & Mismatch Check',
             detail: `FIR: ${c.firNo || 'Not captured'} · DAR: ${c.darReview ? c.darReview.reviewStatus : 'Pending'} · Mismatch: ${acc.hasDiff ? 'Discrepancy flagged' : 'Reconciled'}`,
             done: activeStepIdx > 1 || (!acc.hasDiff && c.darReview && c.darReview.reviewStatus !== 'Pending')
           },
           {
-            title: 'Field Report Review & Evidence Repository (#75, #79, #80)',
+            title: 'Field Report Review & Evidence Repository',
             detail: `${inv.report.summary} · ${(c.evidenceList || []).length} evidence items indexed`,
             done: activeStepIdx > 1 || !!c.invReportReceived,
             actionHtml: `<button type="button" class="btn sm" id="btn-log-inv-finding" ${ro}>${icon('edit', 12)} Record Report</button>`
           },
           {
-            title: 'Fraud Flags & Investigation Unit Referral (#201–#203)',
+            title: 'Fraud Flags & Investigation Unit Referral',
             detail: fraudActive
               ? `Active Referral (${c.fraudReferral.category}) · Ref: ${c.fraudReferral.invRef}`
               : `${inv.fraudRules.filter(f => f.triggered).length} indicator(s) screened · No active fraud referral`,
@@ -383,11 +383,11 @@
         const qDetail = c.loss === 'Death'
           ? `Death Multiplier Quantum: ₹${(lia.death.total / 100000).toFixed(2)}L (Mult ${lia.death.mult})`
           : c.loss === 'TP Property Damage'
-            ? `TPPD Survey Assessed (#99, #103): ₹${TP.num(lia.tppd.assessed)} (Limit ₹7.5L) · ${lia.interInsurer.insurer}`
+            ? `TPPD Survey Assessed: ₹${TP.num(lia.tppd.assessed)} (Limit ₹7.5L) · ${lia.interInsurer.insurer}`
             : `Injury Quantum: ₹${(lia.injury.total / 100000).toFixed(2)}L`;
         const rows = [
           {
-            title: 'Negligence Split & Liability Decision (#81, #86)',
+            title: 'Negligence Split & Liability Decision',
             detail: `Decision: ${lia.decision} · Apportionment: ${lia.split}`,
             done: hasLiabilityDone,
             actionHtml: `
@@ -397,13 +397,13 @@
             `
           },
           {
-            title: 'Quantum Computation, TPPD Survey & Reserve Adequacy (#56, #89, #90, #92, #97, #99, #103)',
-            detail: `${qDetail} · Rec Offer (#97): ₹${(lia.recommendation.rec / 100000).toFixed(2)}L · Reserve (#56): ${TP.fmtReserve(c)}`,
+            title: 'Quantum Computation, TPPD Survey & Reserve Adequacy',
+            detail: `${qDetail} · Rec Offer: ₹${(lia.recommendation.rec / 100000).toFixed(2)}L · Reserve: ${TP.fmtReserve(c)}`,
             done: hasQuantumDone,
             actionHtml: `<button type="button" class="btn sm" id="btn-open-reserve-revision" ${ro}>${icon('sliders', 12)} Revise Reserve</button>`
           },
           {
-            title: 'DoA Approval Chain & Denial Screening (#148, #150, #187–#189)',
+            title: 'DoA Approval Chain & Denial Screening',
             detail: c.denialDetails && c.denialDetails.reason
               ? `Denial raised (${c.denialDetails.reason}, ${c.denialDetails.clause}) — ${c.status === 'pending_approval' ? 'Pending Approval' : 'Reviewed'}`
               : (hasApprovalDone ? `Approved via DoA chain (${legEx.approvalChain[0].level})` : 'Awaiting Claims Approver DoA sign-off'),
@@ -428,13 +428,13 @@
         const routeName = (c.fastDarConversion && c.fastDarConversion.currentRoute) || c.settlementRoute || 'Pre-litigation Offer';
         const rows = [
           {
-            title: 'B & C. FastDAR Settlement & Route Classification (#44, #131, #132)',
+            title: 'B & C. FastDAR Settlement & Route Classification',
             detail: `Route: ${routeName} · ${c.fastDarSettlement ? c.fastDarSettlement.eligibilityStatus : 'Route evaluated'}`,
             done: true,
             actionHtml: `<button type="button" class="btn sm" id="btn-convert-route-modal" ${ro}>${icon('refresh', 12)} Change Route</button>`
           },
           {
-            title: 'MACT Petition, Counsel, e-DAR & Statutory Deadlines (#72, #104, #110, #230)',
+            title: 'MACT Petition, Counsel, e-DAR & Statutory Deadlines',
             detail: `Case No: ${c.caseNo || 'Not captured'} · Court: ${c.court || 'Not captured'} · Advocate: ${c.advocate || 'Not captured'} · e-DAR: ${(c.edarSubmissionHistory || []).length} submission(s)`,
             done: !['petition_received', 'ws_due'].includes(c.status),
             actionHtml: c.nextHearing ? `<span class="chip sky" style="font-size:10.5px">Scheduled: ${TP.fmtDate(c.nextHearing)}</span>` : ''
@@ -443,21 +443,21 @@
 
         if (c.loss === 'TP Property Damage') {
           rows.push({
-            title: 'TPPD Direct Property Settlement & Compromise (#139, #145)',
+            title: 'TPPD Direct Property Settlement & Compromise',
             detail: `Approved Amount: ₹${Number(c.tppdDirectSettlement.approvedAmt).toLocaleString('en-IN')} · Voucher: ${c.tppdDirectSettlement.docStatus}`,
             done: c.tppdDirectSettlement.docStatus === 'Verified & Executed',
             actionHtml: `<button type="button" class="btn sm" id="btn-edit-tppd-direct" ${ro}>${icon('edit', 12)} Edit TPPD</button>`
           });
         } else if (routeName.includes('FastDAR')) {
           rows.push({
-            title: 'Pre-Litigation & FastDAR Offer Submission (#129, #130)',
+            title: 'Pre-Litigation & FastDAR Offer Submission',
             detail: `Offer ₹${c.preLitigationOffer.offerAmount}L (${c.preLitigationOffer.submissionRef}) · Response: ${c.preLitigationOffer.claimantResponse}`,
             done: c.preLitigationOffer.claimantResponse === 'Accepted',
             actionHtml: `<button type="button" class="btn sm" id="btn-record-claimant-resp" ${ro}>${icon('check', 12)} Toggle Response</button>`
           });
         } else {
           rows.push({
-            title: 'Interim Compensation, Consent Award & Lok Adalat Compromise (#133, #134, #139)',
+            title: 'Interim Compensation, Consent Award & Lok Adalat Compromise',
             detail: `Interim Order ${c.interimCompensation.orderRef}: ₹${Number(c.interimCompensation.amount).toLocaleString('en-IN')} (${c.interimCompensation.paymentStatus}) · Consent Award: ₹${legEx.consentAward.amount}L`,
             done: c.interimCompensation.paymentStatus === 'Paid',
             actionHtml: `<button type="button" class="btn sm" id="btn-mark-interim-paid" ${ro}>${icon('check', 12)} Mark Deposit Paid</button>`
@@ -466,7 +466,7 @@
 
         if (['award_passed', 'award_compliance', 'appeal'].includes(c.status) || activeStepIdx > 3) {
           rows.push({
-            title: 'Final Award Compliance & Appeal Management (#137, #165)',
+            title: 'Final Award Compliance & Appeal Management',
             detail: c.status === 'appeal'
               ? `${c.appealManagement.appealRef} · Original ₹${c.appealManagement.originalAward}L -> Revised ₹${c.appealManagement.revisedAward}L`
               : `Award Amount ₹${legEx.finalAward.amount}L (${legEx.finalAward.payAndRecover}) · ${futureDateLabel(legEx.finalAward.complianceDate)}`,
@@ -484,12 +484,12 @@
       const isPaid = ['paid', 'closed', 'recovery_pending'].includes(c.status);
       const rows = [
         {
-          title: 'Two-Team Settlement & Disbursement Authorization (#53)',
+          title: 'Two-Team Settlement & Disbursement Authorization',
           detail: `Claims: ${resEx.approvals.claimsLane.status} (${resEx.approvals.claimsLane.approver}) · Legal: ${resEx.approvals.legalLane.status}`,
           done: resEx.approvals.claimsLane.status === 'Approved' && resEx.approvals.legalLane.status === 'Approved'
         },
         {
-          title: 'Payee Beneficiaries, KYC & Payment Execution (#168, #171, #177)',
+          title: 'Payee Beneficiaries, KYC & Payment Execution',
           detail: `${(c.beneficiaries || []).length} payee(s) configured · KYC: ${resEx.payee.kycStatus} · Payment: ${resEx.paymentStatus.status}`,
           done: isPaid && resEx.payee.kycStatus === 'Verified',
           ico: c.status === 'payment_failed' ? 'alert' : undefined,
@@ -497,13 +497,13 @@
           actionHtml: `<button type="button" class="btn sm" data-jump-tab="financial">${icon('banknote', 12)} Payees &amp; Reserve</button>`
         },
         {
-          title: 'Discharge Voucher & Court Satisfaction Memo (#180)',
+          title: 'Discharge Voucher & Court Satisfaction Memo',
           detail: `${(c.dischargeRecords || []).length} record(s) on file · Latest: ${resEx.discharge.ref} (${resEx.discharge.date})`,
           done: isPaid || !!c.awardSatisfactionFiled,
           actionHtml: `<button type="button" class="btn sm" id="btn-upload-discharge-doc" ${ro}>${icon('upload', 12)} Upload Voucher</button>`
         },
         {
-          title: 'Closure Gate, Reasoned Closure & Reopening (#193–#200)',
+          title: 'Closure Gate, Reasoned Closure & Reopening',
           detail: isClosed
             ? `Claim Closed (${c.closureData ? c.closureData.reason : 'Settlement Complete'}) · Reserve released to ₹0.00 L`
             : (chk.canClose ? 'All 5 closure gates clear — ready to close with reason' : 'Blocked: ' + chk.blockers.join('; ')),
@@ -563,7 +563,7 @@
         });
 
         return `
-          ${renderChecklistSection(`Mandatory Checklist for ${c.loss} (#207)`, reqRows, unreadableCount > 0 ? `<span class="chip red">${unreadableCount} Unreadable</span>` : `<span class="chip green">Checklist Active</span>`)}
+          ${renderChecklistSection(`Mandatory Checklist for ${c.loss}`, reqRows, unreadableCount > 0 ? `<span class="chip red">${unreadableCount} Unreadable</span>` : `<span class="chip green">Checklist Active</span>`)}
           <section class="cl-section">
             <div class="cl-head">
               <div class="cl-head-title">${icon('file', 14)} Central Document Repository (${allDocs.length})</div>
@@ -596,7 +596,7 @@
           </section>
           <section class="cl-section">
             <div class="cl-head">
-              <div class="cl-head-title">Extracted Document Fields (#210, #213)</div>
+              <div class="cl-head-title">Extracted Document Fields</div>
               <div class="cl-head-meta">${isIntOrNbnrDocs ? 'Pending extraction' : docEx.extracted.length + ' fields'}</div>
             </div>
             <div style="overflow-x:auto">
@@ -630,24 +630,24 @@
           <div class="grid g2" style="margin-bottom:10px">
             <section class="card" style="padding:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                <b style="font-size:13px">Indemnity Reserve &amp; Approvals (#50, #53)</b>
+                <b style="font-size:13px">Indemnity Reserve &amp; Approvals</b>
                 <button type="button" class="btn sm primary" id="btn-open-reserve-revision" ${isPreReg ? 'disabled title="Reserve can be set on registration"' : ''}>${icon('plus', 12)} Revise Reserve</button>
               </div>
               <div class="c360-kv"><span>Current Indemnity Reserve</span><span class="mono"><b>${TP.fmtReserve(c)}</b></span></div>
               <div class="c360-kv"><span>Claims Team Approval</span><span>${esc(isPreReg ? 'Not applicable yet' : `${resEx.approvals.claimsLane.status} (${resEx.approvals.claimsLane.approver})`)}</span></div>
-              <div class="c360-kv"><span>Legal Team Approval (#53)</span><span>${esc(isPreReg ? 'Not applicable yet' : `${resEx.approvals.legalLane.status} (${resEx.approvals.legalLane.approver})`)}</span></div>
-              <div class="c360-kv"><span>Expense Reserve (#57)</span><span class="mono">${isPreReg ? 'Not set' : `₹ ${totalExp} L (Inv ₹${expInv}L + Legal ₹${expAdv}L)`}</span></div>
+              <div class="c360-kv"><span>Legal Team Approval</span><span>${esc(isPreReg ? 'Not applicable yet' : `${resEx.approvals.legalLane.status} (${resEx.approvals.legalLane.approver})`)}</span></div>
+              <div class="c360-kv"><span>Expense Reserve</span><span class="mono">${isPreReg ? 'Not set' : `₹ ${totalExp} L (Inv ₹${expInv}L + Legal ₹${expAdv}L)`}</span></div>
             </section>
 
             <section class="card" style="padding:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                <b style="font-size:13px">Statutory Interest (#58) &amp; Payee Status (#168)</b>
+                <b style="font-size:13px">Statutory Interest &amp; Payee Status</b>
                 <button type="button" class="btn sm" id="btn-recalc-interest" ${isPreReg ? 'disabled' : ''}>${icon('refresh', 12)} Recalculate</button>
               </div>
               <div class="c360-kv"><span>Section 171 Interest (${esc(resEx.interest.rate)})</span><span class="mono">${isPreReg ? 'Not applicable' : `₹ ${(c.accruedInterest != null ? c.accruedInterest : resEx.interest.accruedInterest).toFixed(2)} L`}</span></div>
-              <div class="c360-kv"><span>Payee Route &amp; KYC (#171)</span><span>${isPreReg ? 'Not started' : `${esc(resEx.payee.type)} · KYC: <b>${esc(resEx.payee.kycStatus)}</b>`}</span></div>
+              <div class="c360-kv"><span>Payee Route &amp; KYC</span><span>${isPreReg ? 'Not started' : `${esc(resEx.payee.type)} · KYC: <b>${esc(resEx.payee.kycStatus)}</b>`}</span></div>
               <div class="c360-kv"><span>Payment Execution Status</span><span>${isPreReg ? 'Not started' : esc(resEx.paymentStatus.status)}</span></div>
-              <div class="c360-kv"><span>Latest Discharge Record (#177)</span><span class="mono">${(c.dischargeRecords && c.dischargeRecords.length) ? esc(c.dischargeRecords[0].docType + ' (' + c.dischargeRecords[0].signedDate + ')') : 'None on record'}</span></div>
+              <div class="c360-kv"><span>Latest Discharge Record</span><span class="mono">${(c.dischargeRecords && c.dischargeRecords.length) ? esc(c.dischargeRecords[0].docType + ' (' + c.dischargeRecords[0].signedDate + ')') : 'None on record'}</span></div>
             </section>
           </div>
 
@@ -667,7 +667,7 @@
                     <td>${esc(r.reason)}</td>
                     <td>${esc(r.actor || r.updatedBy || p.name)}</td>
                   </tr>
-                `).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px">Reserve not set yet — initial reserve is created on claim registration (#50).</td></tr>`}
+                `).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px">Reserve not set yet — initial reserve is created on claim registration.</td></tr>`}
               </tbody>
             </table></div>
           </section>
@@ -720,7 +720,7 @@
       communication: () => `
         <div class="grid g2">
           <section class="card" style="padding:12px">
-            <b style="font-size:13px;display:block;margin-bottom:8px">Send Letter / Statutory Reminder (#194, #217–#221)</b>
+            <b style="font-size:13px;display:block;margin-bottom:8px">Send Letter / Statutory Reminder</b>
             <div class="form">
               <div class="field">
                 <label for="comm-type">Template</label>
@@ -814,7 +814,7 @@ Motor TP Claims Department</textarea>
         if (n === 'liability_assessment' || n === 'quantum_assessment') {
           const invConfirmed = c.investigatorAppointment && c.investigatorAppointment.confirmed;
           if (!invConfirmed) {
-            return `<button type="button" class="btn sm" disabled title="Blocked: Investigator appointment must be confirmed first (#110)" style="opacity:0.65;cursor:not-allowed">${icon('lock', 12)} ${TP.STATUS[n].label} <span style="font-size:10px;margin-left:4px">(Investigator unconfirmed)</span></button>`;
+            return `<button type="button" class="btn sm" disabled title="Blocked: Investigator appointment must be confirmed first" style="opacity:0.65;cursor:not-allowed">${icon('lock', 12)} ${TP.STATUS[n].label} <span style="font-size:10px;margin-left:4px">(Investigator unconfirmed)</span></button>`;
           }
         }
         if (n === 'repudiated') {
@@ -2063,7 +2063,7 @@ Motor TP Claims Department</textarea>
             c.investigatorAppointment = c.investigatorAppointment || {};
             c.investigatorAppointment.confirmed = true;
             c.investigatorAppointment.status = 'Confirmed';
-            TP.addAudit(c, p.name, 'Investigator Appointment Confirmed (#110)', c.investigatorAppointment.agency || 'Southern Motor Investigations');
+            TP.addAudit(c, p.name, 'Investigator Appointment Confirmed', c.investigatorAppointment.agency || 'Southern Motor Investigations');
             TP.toast('Investigator appointment confirmed. Liability assessment unlocked.', 'check');
             TP.route();
           };

@@ -52,20 +52,20 @@
   };
 
   const TABS = [
-    { key: 'cases', label: 'Cases (#104, #110)' },
-    { key: 'offers', label: 'Offers & FastDAR (#129–#132)' },
-    { key: 'awards', label: 'Awards & Interim (#133–#138)' },
-    { key: 'compromise', label: 'Compromise (#139, #145)' },
-    { key: 'appeals', label: 'Appeals (#165)' }
+    { key: 'cases', label: 'Cases' },
+    { key: 'offers', label: 'Offers & FastDAR' },
+    { key: 'awards', label: 'Awards & Interim' },
+    { key: 'compromise', label: 'Compromise' },
+    { key: 'appeals', label: 'Appeals' }
   ];
 
   const META = {
-    cases: { title: 'Cases (#104, #110)', sub: 'Court matters, litigation stages, advocate & investigator status' },
+    cases: { title: 'Cases', sub: 'Court matters, litigation stages, advocate & investigator status' },
     hearings: { title: 'Hearings This Week', sub: 'Scheduled MACT proceedings and tribunal appearance dates' },
-    offers: { title: 'Offers & FastDAR (#129–#132)', sub: 'Pre-trial settlements, Section 149 offers and FastDAR filings' },
-    awards: { title: 'Awards & Interim (#133–#138)', sub: 'MACT awards, interim compensation orders and deposit deadlines' },
-    compromise: { title: 'Compromise (#139, #145)', sub: 'Lok Adalat referrals, conciliation and TPPD direct settlements' },
-    appeals: { title: 'Appeals (#165)', sub: 'First appeals (s.173), stay applications and limitation review' }
+    offers: { title: 'Offers & FastDAR', sub: 'Pre-trial settlements, Section 149 offers and FastDAR filings' },
+    awards: { title: 'Awards & Interim', sub: 'MACT awards, interim compensation orders and deposit deadlines' },
+    compromise: { title: 'Compromise', sub: 'Lok Adalat referrals, conciliation and TPPD direct settlements' },
+    appeals: { title: 'Appeals', sub: 'First appeals (s.173), stay applications and limitation review' }
   };
 
   const HEARINGS = [
@@ -245,7 +245,7 @@
       body: `
         <div class="quick-actions" style="padding:0">
           <button type="button" class="btn primary" id="qa-register">${icon('filePlus', 15)} Register Petition</button>
-          <button type="button" class="btn" id="qa-opinion">${icon('scale', 15)} Request Legal Opinion (#126)</button>
+          <button type="button" class="btn" id="qa-opinion">${icon('scale', 15)} Request Legal Opinion</button>
           <button type="button" class="btn" id="qa-appoint">${icon('users', 15)} Appoint Advocate / Investigator</button>
         </div>`
     })}
