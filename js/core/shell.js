@@ -6,7 +6,7 @@
   const TP = (window.TP = window.TP || {});
   const { icon, esc } = TP;
 
-  const exp = () => { try { return localStorage.getItem('tp-sidebar') === '1'; } catch (e) { return false; } };
+  const isSidebarCollapsed = () => { try { return localStorage.getItem('tp-sidebar-collapsed') === '1'; } catch (e) { return false; } };
   const dens = () => { try { return localStorage.getItem('tp-density') === '1'; } catch (e) { return false; } };
   TP.ctx = { persona: null };
 
@@ -42,7 +42,7 @@
     try { savedPresence = localStorage.getItem('tp-user-presence') || 'online'; } catch (e) { }
     const currPresence = PRESENCE_STATUSES.find(s => s.id === savedPresence) || PRESENCE_STATUSES[0];
 
-    // Navigation items for Claims Handler
+    // Primary Sidebar Navigation Items (all main modules directly visible in sidebar)
     const navItems = [
       {
         id: 'dashboard',
@@ -51,115 +51,122 @@
         href: `#/p/${p.slug}`,
         active: view === 'dashboard'
       },
+      ...(p.canCreate ? [{
+        id: 'new-claim',
+        label: p.createLabel || 'New Claim',
+        icon: 'filePlus',
+        href: 'javascript:void(0)',
+        act: 'new-claim',
+        cls: 'nav-new-claim',
+        active: view === 'intimation'
+      }] : []),
       {
         id: 'queue',
-        label: 'My Work Queue',
+        label: 'Work Queue',
         icon: 'clipboard',
         href: `#/p/${p.slug}/queue`,
         badge: qn,
-        active: view === 'queue' && (!stage || stage === 'all' || stage === 'my')
+        active: view === 'queue'
+      },
+      {
+        id: 'claims',
+        label: 'All Claims',
+        icon: 'folder',
+        href: `#/p/${p.slug}/claims`,
+        active: view === 'claims' || view === 'claim'
+      },
+      {
+        id: 'legal',
+        label: 'Legal & Litigation',
+        icon: 'gavel',
+        href: `#/p/${p.slug}/legal`,
+        active: view === 'legal'
       },
       {
         id: 'reports',
-        label: 'Documents & Communication',
-        icon: 'file',
+        label: 'Reports & MIS',
+        icon: 'chart',
         href: `#/p/${p.slug}/reports`,
         active: view === 'reports'
       }
     ];
 
+    const isClaimView = view === 'claim';
+
     return `
-<div class="app ${exp() ? 'expanded' : ''} ${dens() ? 'compact' : ''}" id="app">
+<div class="app ${isClaimView ? 'app-claim-view' : (isSidebarCollapsed() ? 'sidebar-collapsed' : '')} ${dens() ? 'compact' : ''}" id="app">
+  ${isClaimView ? (opts.railHtml || '') : `
+  <aside class="sidebar" role="navigation" aria-label="Primary navigation">
+    <div class="side-brand">
+      <a class="side-brand-link" href="#/p/${p.slug}" title="Smart Claims · Motor Third Party">
+        <span class="brand-badge">${icon('shield', 18)}</span>
+        <span class="side-brand-text">
+          <span class="brand-title">Smart Claims</span>
+          <span class="side-brand-sub">Motor Third Party</span>
+        </span>
+      </a>
+      <button type="button" class="side-collapse-btn" data-act="toggle-sidebar" title="Toggle sidebar" aria-label="Toggle sidebar">
+        ${icon('chevronLeft', 14)}
+      </button>
+    </div>
+
+    <div class="nav-section-lbl">Navigation</div>
+    <nav class="nav">
+      ${navItems.map(item => `
+        <a href="${item.href}" class="${item.cls ? item.cls + ' ' : ''}${item.active ? 'active' : ''}" ${item.act ? `data-act="${item.act}"` : ''} title="${esc(item.label)}" ${item.active ? 'aria-current="page"' : ''}>
+          ${icon(item.icon, 17)}
+          <span class="lbl">${esc(item.label)}</span>
+          ${item.badge !== undefined && item.badge !== null ? `<span class="count">${item.badge}</span>` : ''}
+        </a>
+      `).join('')}
+    </nav>
+  </aside>`}
+
   <div class="main-col">
     <header class="topbar">
       <div class="topbar-left">
-        <a class="brand-logo" href="#/p/${p.slug}" title="Smart Claims · Motor Third Party">
-          <span class="brand-badge">${icon('shield', 18)}</span>
-          <span class="brand-title">Smart Claims</span>
-        </a>
-        ${view !== 'dashboard' && view !== 'claim' && view !== 'work-item' && !(title && (title.includes('Edit Work Item') || title.includes('work-item'))) && title ? `
-          <div class="brand-divider"></div>
+        ${title ? `
           <div class="topbar-title-wrap">
             <h1>${esc(title)}</h1>
             ${opts.sub ? `<p class="sub">${esc(opts.sub)}</p>` : ''}
           </div>
-        ` : ''}
+        ` : `
+          <div class="topbar-title-wrap">
+            <h1>Smart Claims</h1>
+            <p class="sub">Motor Third Party Claims Portal</p>
+          </div>
+        `}
       </div>
       <div class="top-right">
-        <button class="icon-btn" data-act="search" title="Search claims (Ctrl+K)">${icon('search', 18)}</button>
-        ${p.canCreate ? `<button class="btn primary" data-act="new-claim">${icon('plus', 15)}<span class="t">${esc(p.createLabel || 'New Claim')}</span></button>` : ''}
-        <div style="position:relative">
-          <button class="icon-btn" data-act="menu" data-menu="notif" title="Notifications">${icon('bell', 18)}<span class="badge">${al.length}</span></button>
-          <div class="menu notif" id="m-notif"><h6>SLA & TAT alerts</h6>${al.map(a => `<a class="n-item" href="#/p/${p.slug}/claim/${a.c.slug}"><div class="dot-ic" style="--c:${TP.SLA_COLOR[a.s.state]}">${icon('alert', 16)}</div><div><b>${a.c.id}</b> · ${a.s.label}<small>${esc(a.text)}</small></div></a>`).join('') || '<div class="empty">No alerts</div>'}</div>
+        <button type="button" class="icon-btn" data-act="search" title="Search claims (Ctrl+K)" aria-label="Search claims">${icon('search', 18)}</button>
+        <div class="topbar-notif-wrap" style="position:relative">
+          <button type="button" class="icon-btn" data-act="menu" data-menu="notif" title="Notifications" aria-label="Notifications">${icon('bell', 18)}<span class="badge">${al.length}</span></button>
+          <div class="menu notif" id="m-notif"><h6>SLA &amp; TAT alerts</h6>${al.map(a => `<a class="n-item" href="#/p/${p.slug}/claim/${a.c.slug}"><div class="dot-ic" style="--c:${TP.SLA_COLOR[a.s.state]}">${icon('alert', 16)}</div><div><b>${a.c.id}</b> · ${a.s.label}<small>${esc(a.text)}</small></div></a>`).join('') || '<div class="empty">No alerts</div>'}</div>
         </div>
-        <div class="user-profile-anchor" style="position:relative">
-          <div class="user profile-trigger" data-act="menu" data-menu="user" style="cursor:pointer" title="User profile and menu" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">
+        <div class="user-profile-anchor">
+          <button type="button" class="user topbar-profile-trigger" data-act="menu" data-menu="user" title="${esc(p.user.name)} · ${esc(p.name)}" aria-haspopup="true" aria-expanded="false">
             <div class="avatar-wrap">
-              <div class="avatar" style="background:${p.color || '#2563eb'}">${p.initials || 'DA'}</div>
+              <div class="avatar" style="background:${p.color || '#2563eb'}">${p.initials || TP.initials(p.user.name)}</div>
               <span class="presence-dot header-presence-dot" id="header-presence-dot" style="background:${currPresence.color}"></span>
             </div>
             <div class="who">
               <b>${esc(p.user.name)}</b>
               <span>${esc(p.name)}</span>
             </div>
-            <span class="chevron-arrow">${icon('chevronDown', 14)}</span>
-          </div>
+            <span class="chevron-arrow">${icon('chevronDown', 13)}</span>
+          </button>
 
-          <div class="menu profile-dropdown" id="m-user" data-stop>
-            <!-- Section A: Availability Status -->
-            <div class="pmenu-header">
-              <div class="pmenu-user-row">
-                <div class="avatar pmenu-user-avatar" style="background:${p.color || '#2563eb'}">${p.initials || 'DA'}</div>
-                <div class="pmenu-user-details">
-                  <div class="pmenu-user-name">${esc(p.user.name)}</div>
-                  <div class="pmenu-user-email">${esc(p.user.email || (p.slug + '@smartclaims.com'))}</div>
-                </div>
-              </div>
-              <div class="pmenu-status-section">
-                <div class="pmenu-status-pill" id="pmenu-status-trigger" data-act="toggle-presence-dropdown" title="Change availability status">
-                  <span class="presence-dot" id="pmenu-status-dot" style="background:${currPresence.color}"></span>
-                  <span class="pmenu-status-text" id="pmenu-status-label">${currPresence.label}</span>
-                  <span class="pmenu-status-arrow">${icon('chevronDown', 12)}</span>
-                </div>
-                <div class="pmenu-presence-dropdown" id="pmenu-presence-dropdown" style="display:none">
-                  ${PRESENCE_STATUSES.map(s => `
-                    <div class="pmenu-presence-opt ${s.id === currPresence.id ? 'active' : ''}" data-act="select-presence" data-presence="${s.id}">
-                      <span class="presence-dot" style="background:${s.color}"></span>
-                      <span class="pmenu-presence-name">${s.label}</span>
-                      ${s.id === currPresence.id ? `<span class="pmenu-presence-check">${icon('check', 13)}</span>` : ''}
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            </div>
-
-            <!-- Navigation Menu -->
-            <div class="pmenu-divider"></div>
-            <div class="pmenu-section-heading">NAVIGATION</div>
-            <div class="pmenu-nav-wrap">
-              ${navItems.map(item => `
-                <a href="${item.href}" class="pmenu-nav-link ${item.active ? 'active' : ''}" data-act="pmenu-nav">
-                  <span class="pmenu-nav-icon">${icon(item.icon, 16)}</span>
-                  <span class="pmenu-nav-text">${item.label}</span>
-                  ${item.badge !== undefined && item.badge !== null ? `<span class="pmenu-nav-badge">${item.badge}</span>` : ''}
-                </a>
-              `).join('')}
-            </div>
-
-            <!-- Profile Section -->
-            <div class="pmenu-divider"></div>
-            <div class="pmenu-section-heading">PROFILE</div>
-            <div class="pmenu-nav-wrap">
-              <a href="javascript:void(0)" class="pmenu-nav-link" data-act="pmenu-profile">
-                <span class="pmenu-nav-icon">${icon('user', 16)}</span>
-                <span class="pmenu-nav-text">My Profile</span>
-              </a>
-              <div class="pmenu-sub-divider"></div>
-              <a href="javascript:void(0)" class="pmenu-nav-link danger" data-act="sign-out">
-                <span class="pmenu-nav-icon">${icon('logout', 16)}</span>
-                <span class="pmenu-nav-text">Sign Out</span>
-              </a>
-            </div>
+          <!-- Profile Menu: ONLY Settings and Logout -->
+          <div class="menu topbar-profile-menu" id="m-user" data-stop>
+            <a href="javascript:void(0)" class="pmenu-nav-link" data-act="pmenu-settings">
+              <span class="pmenu-nav-icon">${icon('settings', 16)}</span>
+              <span class="pmenu-nav-text">Settings</span>
+            </a>
+            <div class="pmenu-sub-divider"></div>
+            <a href="javascript:void(0)" class="pmenu-nav-link danger" data-act="sign-out">
+              <span class="pmenu-nav-icon">${icon('logout', 16)}</span>
+              <span class="pmenu-nav-text">Logout</span>
+            </a>
           </div>
         </div>
       </div>
@@ -384,6 +391,7 @@
 
   TP.initFnolState = () => ({
     step: 1,
+    reviewConfirmed: false,
     channel: 'Portal / App',
     searchType: 'pol', // 'pol' | 'veh' | 'chass' | 'eng' | 'mob'
     searchQuery: '',
@@ -1290,60 +1298,6 @@
           `)}
         </div>
       </div>
-
-      <!-- Mandatory Appointments (hidden when in NBNR mode) -->
-      ${!s.isNbnr ? `
-        <div class="fnol-section">
-          <div class="fnol-sec-h">
-            <h4>${icon('briefcase', 15)} Mandatory Appointments</h4>
-            <span style="font-size:11.5px;color:var(--muted)">Investigation Referral & Legal Assignment</span>
-          </div>
-          <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-              <span style="font-size:12px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px">
-                ${icon('search', 14)} Investigator
-              </span>
-              <span class="chip blue" style="font-size:11px">Auto-Referral</span>
-            </div>
-            <div style="font-size:12px;color:var(--text-2);line-height:1.5">
-              Referral is sent to the Investigation system on registration. Appointment details appear on the claim when received.
-            </div>
-          </div>
-          ${(s.channel === 'MACT summons / notice' || s.summons === '1') ? `
-            <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-                <span style="font-size:12px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px">
-                  ${icon('scale', 14)} Advocate Nomination
-                </span>
-                <span class="chip amber" style="--c:#f59e0b">Sent for approval</span>
-              </div>
-              <div class="form">
-                ${f('nc-adv-court', 'Court / Jurisdiction', `
-                  <select id="nc-adv-court">
-                    ${ADVOCATE_COURTS.map(c => `<option value="${esc(c)}" ${s.advocateCourt === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                  </select>
-                `)}
-                ${f('nc-advocate', 'Advocate Name (Panel)', `
-                  <select id="nc-advocate">
-                    <option value="" ${!s.advocate ? 'selected' : ''}>Select Advocate</option>
-                    ${ADVOCATE_MASTER.filter(a => !s.advocateCourt || a.court === s.advocateCourt).map(a => `
-                      <option value="${esc(a.name)}" ${s.advocate === a.name ? 'selected' : ''}>${esc(a.name)}</option>
-                    `).join('')}
-                  </select>
-                `)}
-                ${f('nc-advocate-contact', 'Advocate Contact Details', `
-                  <input id="nc-advocate-contact" value="${esc(s.advocateContact)}" placeholder="Contact details auto-filled from advocate master" readonly disabled style="background:var(--surface-2);color:var(--text);cursor:default">
-                `, true)}
-              </div>
-            </div>
-          ` : `
-            <div style="background:var(--surface-2);border:1px dashed var(--border-2);border-radius:8px;padding:9px 12px;font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:8px">
-              ${icon('info', 14)}
-              <span>Advocate appointment is initiated upon receipt of MACT summons / notice.</span>
-            </div>
-          `}
-        </div>
-      ` : ''}
     `;
   };
 
@@ -1674,6 +1628,11 @@
             `;
       }).join('')}
         </div>
+      </div>
+
+      <div class="fnol-step2-notice" style="display:flex;align-items:center;gap:8px;margin-top:14px;padding:10px 14px;background:color-mix(in srgb,var(--primary) 6%,var(--surface));border:1px solid color-mix(in srgb,var(--primary) 22%,var(--border));border-radius:8px;font-size:12px;color:var(--text-2)">
+        <span style="color:var(--primary);display:inline-flex">${icon('shieldCheck', 15)}</span>
+        <span>Completed Accident, Claimant, FIR &amp; Document details? Click <b>Next: Review &amp; Submit</b> below to confirm and review your submission.</span>
       </div>
     `;
   };
@@ -2205,8 +2164,8 @@
 
     if (curStep === 2) {
       return `
-        <button type="button" class="btn" data-act="fnol-step-1">Back</button>
-        <button type="button" class="btn primary" data-act="fnol-step-3" style="margin-left:auto">
+        <button type="button" class="btn" data-act="fnol-step-1">Back to Policy Info</button>
+        <button type="button" class="btn primary" data-act="fnol-confirm-review" style="margin-left:auto">
           Next: Review & Submit
         </button>
       `;
@@ -2242,13 +2201,13 @@
   const refreshFnolReviewAndFooter = (s, p) => {
     if (!s || s.step === 'ack') return;
     syncFnolFromDOM();
-    const revEl = document.getElementById('fnol-sec-review-inner');
-    if (revEl) {
-      revEl.innerHTML = renderFnolStep3(s);
+    if (s.step === 3) {
+      const revEl = document.getElementById('fnol-sec-review-inner');
+      if (revEl) revEl.innerHTML = renderFnolStep3(s);
     }
     const footerEl = document.getElementById('fnol-modal-footer');
     if (footerEl) {
-      footerEl.innerHTML = renderFnolFooter(3, s, p);
+      footerEl.innerHTML = renderFnolFooter(s.step, s, p);
     }
   };
 
@@ -2257,84 +2216,27 @@
     const navBar = document.getElementById('fnol-sticky-nav');
     if (!navBar) return;
     const tabBtns = navBar.querySelectorAll('.fnol-nav-tab');
-    const secIds = ['fnol-sec-policy', 'fnol-sec-accident', 'fnol-sec-review'];
-    const sections = secIds.map(id => document.getElementById(id)).filter(Boolean);
 
-    let isClickScrolling = false;
-
-    // 1. Smooth scroll on tab click
     tabBtns.forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
+        const s = TP.fnolState;
+        const p = TP.ctx && TP.ctx.persona;
+        if (!s) return;
         const targetId = btn.dataset.target;
-        const targetEl = document.getElementById(targetId);
-        if (!targetEl) return;
+        const nextStep = targetId === 'fnol-sec-policy' ? 1 : targetId === 'fnol-sec-accident' ? 2 : 3;
 
-        tabBtns.forEach(b => {
-          const on = b === btn;
-          b.classList.toggle('on', on);
-          b.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
-        btn.scrollIntoView({ inline: 'nearest', behavior: 'smooth' });
+        if (nextStep === s.step) return;
 
-        isClickScrolling = true;
-        const navH = navBar.offsetHeight || 50;
-        const cRect = scrollContainer.getBoundingClientRect();
-        const tRect = targetEl.getBoundingClientRect();
-        const targetTop = scrollContainer.scrollTop + (tRect.top - cRect.top) - navH + 4;
-
-        scrollContainer.scrollTo({
-          top: Math.max(0, targetTop),
-          behavior: 'smooth'
-        });
-
-        setTimeout(() => {
-          isClickScrolling = false;
-        }, 600);
+        syncFnolFromDOM();
+        if (nextStep === 3 && !s.reviewConfirmed) {
+          TP.openFnolConfirmReview && TP.openFnolConfirmReview(p);
+          return;
+        }
+        s.step = nextStep;
+        TP.renderFnolModal(p);
       });
     });
-
-    // 2. Scroll-spy listener (Intersection / probe point)
-    let ticking = false;
-    const onScroll = () => {
-      if (isClickScrolling) return;
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          ticking = false;
-          const navH = navBar.offsetHeight || 50;
-          const cRect = scrollContainer.getBoundingClientRect();
-          const probeY = cRect.top + navH + 35;
-
-          let activeId = secIds[0];
-          const atBottom = (scrollContainer.scrollHeight - scrollContainer.scrollTop - scrollContainer.clientHeight) < 45;
-
-          if (atBottom) {
-            activeId = secIds[secIds.length - 1];
-          } else {
-            for (let i = 0; i < sections.length; i++) {
-              const r = sections[i].getBoundingClientRect();
-              if (r.top <= probeY) {
-                activeId = sections[i].id;
-              }
-            }
-          }
-
-          tabBtns.forEach(b => {
-            const on = b.dataset.target === activeId;
-            if (b.classList.contains('on') !== on) {
-              b.classList.toggle('on', on);
-              b.setAttribute('aria-selected', on ? 'true' : 'false');
-              if (on) {
-                b.scrollIntoView({ inline: 'nearest', behavior: 'smooth' });
-              }
-            }
-          });
-        });
-        ticking = true;
-      }
-    };
-
-    scrollContainer.addEventListener('scroll', onScroll, { passive: true });
   };
 
   const setupFnolContinuousBindings = (s, p, scrollContainer) => {
@@ -2609,7 +2511,7 @@
 
       // Clean up previous active recognition if re-entering
       if (TP._fnolVoiceRecognition) {
-        try { TP._fnolVoiceRecognition.abort(); } catch (e) {}
+        try { TP._fnolVoiceRecognition.abort(); } catch (e) { }
         TP._fnolVoiceRecognition = null;
       }
 
@@ -2622,7 +2524,7 @@
         if (!isRecording && !recognition) return;
         isRecording = false;
         if (recognition) {
-          try { recognition.stop(); } catch (e) {}
+          try { recognition.stop(); } catch (e) { }
           recognition = null;
           TP._fnolVoiceRecognition = null;
         }
@@ -2721,7 +2623,10 @@
     if (!s) return;
 
     const prevBody = document.getElementById('fnol-modal-body');
-    const prevScroll = prevBody ? prevBody.scrollTop : 0;
+    const prevScroll = (prevBody && TP._fnolLastRenderedStep === s.step) ? prevBody.scrollTop : 0;
+    const curStep = (s.step === 2 || s.step === 3) ? s.step : (s.step === 'ack' ? 'ack' : 1);
+    if (curStep !== 'ack') s.step = curStep;
+    TP._fnolLastRenderedStep = curStep;
 
     let modalHtml = '';
 
@@ -2769,57 +2674,59 @@
               <button class="icon-btn" style="margin-left:auto" data-act="close" aria-label="Close">${icon('x', 20)}</button>
             </div>
 
-            <!-- Sticky Horizontal Section Navigation Bar -->
+            <!-- Sticky Horizontal Step Navigation Bar -->
             <nav class="fnol-sticky-nav" id="fnol-sticky-nav" aria-label="FNOL section navigation">
               <div class="fnol-nav-tabs" role="tablist">
-                <button type="button" class="fnol-nav-tab on" data-target="fnol-sec-policy" role="tab" aria-selected="true">
+                <button type="button" class="fnol-nav-tab ${curStep === 1 ? 'on' : ''}" data-target="fnol-sec-policy" role="tab" aria-selected="${curStep === 1 ? 'true' : 'false'}">
                   <span class="tab-num">1</span>
                   <span>Policy Information</span>
                 </button>
-                <button type="button" class="fnol-nav-tab" data-target="fnol-sec-accident" role="tab" aria-selected="false">
+                <button type="button" class="fnol-nav-tab ${curStep === 2 ? 'on' : ''}" data-target="fnol-sec-accident" role="tab" aria-selected="${curStep === 2 ? 'true' : 'false'}">
                   <span class="tab-num">2</span>
                   <span>Accident & Injury</span>
                 </button>
-                <button type="button" class="fnol-nav-tab" data-target="fnol-sec-review" role="tab" aria-selected="false">
+                <button type="button" class="fnol-nav-tab ${curStep === 3 ? 'on' : ''}" data-target="fnol-sec-review" role="tab" aria-selected="${curStep === 3 ? 'true' : 'false'}">
                   <span class="tab-num">3</span>
                   <span>Review & Submit</span>
                 </button>
               </div>
             </nav>
 
-            <!-- Continuous Form Page Layout: All 3 Sections Displayed Vertically -->
+            <!-- Conditional Step Content: Show ONLY the active step -->
             <div class="fnol-continuous-body" id="fnol-step-container">
-              <!-- Section 1: Policy Information -->
-              <section id="fnol-sec-policy" class="fnol-scroll-section" style="scroll-margin-top:55px;margin-bottom:24px">
-                <div class="fnol-section-title">
-                  <h3>${icon('shield', 17)} Policy Information</h3>
-                </div>
-                ${renderFnolStep1(s)}
-              </section>
-
-              <!-- Section 2: Accident & Injury -->
-              <section id="fnol-sec-accident" class="fnol-scroll-section" style="scroll-margin-top:55px;margin-bottom:24px">
-                <div class="fnol-section-title">
-                  <h3>${icon('pin', 17)} Accident & Injury</h3>
-                </div>
-                ${renderFnolStep2(s)}
-              </section>
-
-              <!-- Section 3: Review & Submit -->
-              <section id="fnol-sec-review" class="fnol-scroll-section" style="scroll-margin-top:55px;margin-bottom:24px">
-                <div class="fnol-section-title">
-                  <h3>${icon('shieldCheck', 17)} Review & Submit</h3>
-                </div>
-                <div id="fnol-sec-review-inner">
-                  ${renderFnolStep3(s)}
-                </div>
-              </section>
+              ${curStep === 1 ? `
+                <!-- Section 1: Policy Information -->
+                <section id="fnol-sec-policy" class="fnol-scroll-section" style="margin-bottom:24px">
+                  <div class="fnol-section-title">
+                    <h3>${icon('shield', 17)} Policy Information</h3>
+                  </div>
+                  ${renderFnolStep1(s)}
+                </section>
+              ` : curStep === 2 ? `
+                <!-- Section 2: Accident & Injury -->
+                <section id="fnol-sec-accident" class="fnol-scroll-section" style="margin-bottom:24px">
+                  <div class="fnol-section-title">
+                    <h3>${icon('pin', 17)} Accident & Injury</h3>
+                  </div>
+                  ${renderFnolStep2(s)}
+                </section>
+              ` : `
+                <!-- Section 3: Review & Submit -->
+                <section id="fnol-sec-review" class="fnol-scroll-section" style="margin-bottom:24px">
+                  <div class="fnol-section-title">
+                    <h3>${icon('shieldCheck', 17)} Review & Submit</h3>
+                  </div>
+                  <div id="fnol-sec-review-inner">
+                    ${renderFnolStep3(s)}
+                  </div>
+                </section>
+              `}
             </div>
           </div>
 
           <!-- Sticky Footer Buttons at bottom of modal -->
           <div class="modal-f" id="fnol-modal-footer">
-            ${renderFnolFooter(3, s, p)}
+            ${renderFnolFooter(curStep, s, p)}
           </div>
         </div>
       `;
@@ -2935,6 +2842,75 @@
       s.nbnrReason = 'Policy not found';
     }
     return true;
+  };
+
+  TP.openFnolConfirmReview = (p) => {
+    syncFnolFromDOM();
+    const s = TP.fnolState;
+    if (!s) return;
+
+    const cleanup = () => {
+      const lm = document.getElementById('loc-modal');
+      if (lm && lm.classList) lm.classList.remove('fnol-confirm-modal');
+    };
+
+    TP.openSubModal(`
+      <div class="modal-h">
+        <div class="ico-tile" style="--c:#2563eb">${icon('checkCircle', 18)}</div>
+        <h3>Accident &amp; Injury Details Completed</h3>
+        <button type="button" class="icon-btn" style="margin-left:auto" data-act="close-loc-picker" aria-label="Close">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-b" style="gap:12px">
+        <p style="margin:0;font-size:13px;line-height:1.55;color:var(--text-2)">
+          You have completed the Accident &amp; Injury information. Please ensure that all accident details, claimant information, FIR details and required supporting documents have been entered before proceeding to Review &amp; Submit.
+        </p>
+      </div>
+      <div class="modal-f" style="display:flex;align-items:center;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn" id="fnol-confirm-back-btn">Go Back &amp; Edit</button>
+        <button type="button" class="btn primary" id="fnol-confirm-proceed-btn">${icon('check', 14)} Continue to Review</button>
+      </div>
+    `, cleanup);
+
+    const lm = document.getElementById('loc-modal');
+    if (lm && lm.classList) lm.classList.add('fnol-confirm-modal');
+
+    const backBtn = document.getElementById('fnol-confirm-back-btn');
+    if (backBtn) {
+      backBtn.onclick = () => {
+        s.reviewConfirmed = false;
+        s.step = 2;
+        TP.closeSubModal();
+      };
+    }
+
+    const proceedBtn = document.getElementById('fnol-confirm-proceed-btn');
+    if (proceedBtn) {
+      proceedBtn.onclick = () => {
+        syncFnolFromDOM();
+        if (!validateStep1(s)) {
+          s.reviewConfirmed = false;
+          s.step = 1;
+          TP.closeSubModal();
+          TP.renderFnolModal(p || (TP.ctx && TP.ctx.persona));
+          validateStep1(s);
+          return;
+        }
+        if (!validateStep2(s)) {
+          s.reviewConfirmed = false;
+          s.step = 2;
+          TP.closeSubModal();
+          if (document.getElementById('fnol-sec-accident') == null) {
+            TP.renderFnolModal(p || (TP.ctx && TP.ctx.persona));
+          }
+          validateStep2(s);
+          return;
+        }
+        s.reviewConfirmed = true;
+        s.step = 3;
+        TP.closeSubModal();
+        TP.renderFnolModal(p || (TP.ctx && TP.ctx.persona));
+      };
+    }
   };
 
   const executeFnolPolicySearch = () => {
@@ -3754,7 +3730,7 @@
     if (!t) return;
     const p = TP.ctx.persona; const act = t.dataset.act;
     if (act === 'menu') { if (target) target.classList.toggle('open'); }
-    else if (act === 'toggle-sidebar') { const a = document.getElementById('app'); a.classList.toggle('expanded'); try { localStorage.setItem('tp-sidebar', a.classList.contains('expanded') ? '1' : '0'); } catch (er) { } }
+    else if (act === 'toggle-sidebar') { const a = document.getElementById('app'); a.classList.toggle('sidebar-collapsed'); try { localStorage.setItem('tp-sidebar-collapsed', a.classList.contains('sidebar-collapsed') ? '1' : '0'); } catch (er) { } }
     else if (act === 'theme') { TP.setTheme(TP.theme() === 'dark' ? 'light' : 'dark'); TP.route(); }
     else if (act === 'density') { const a = document.getElementById('app'); a.classList.toggle('compact'); try { localStorage.setItem('tp-density', a.classList.contains('compact') ? '1' : '0'); } catch (er) { } TP.toast(a.classList.contains('compact') ? 'Compact density on' : 'Comfortable density on', 'sliders'); }
     else if (act === 'new-claim') TP.newClaimModal(p);
@@ -3766,7 +3742,7 @@
       try { localStorage.removeItem('tp-authenticated-user'); } catch (er) { }
       TP.ctx.persona = null;
       location.hash = '#/';
-      TP.toast('Signed out successfully', 'shieldCheck');
+      TP.toast('Logged out successfully', 'shieldCheck');
     }
     else if (act === 'toggle-presence-dropdown') {
       const dd = document.getElementById('pmenu-presence-dropdown');
@@ -3810,66 +3786,87 @@
     else if (act === 'pmenu-nav') {
       document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));
     }
-    else if (act === 'pmenu-profile') {
+    else if (act === 'pmenu-profile' || act === 'pmenu-settings') {
       document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));
+      const curPresence = (() => { try { return localStorage.getItem('tp-user-presence') || 'online'; } catch (e) { return 'online'; } })();
+      const curTheme = TP.theme();
+      const curDense = dens();
       TP.openModal(`
-        <div style="padding: 22px 24px; min-width: 320px; max-width: 440px;">
-          <!-- Profile Header -->
-          <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 18px;">
-            <div class="avatar" style="width: 46px; height: 46px; font-size: 17px; background: ${p.color || '#2563eb'}">${p.initials || 'DA'}</div>
-            <div>
-              <h3 style="font-size: 16px; font-weight: 700; color: var(--text); margin: 0 0 2px;">${esc(p.user.name)}</h3>
-              <p style="font-size: 12.5px; color: var(--muted); margin: 0;">${esc(p.name)} · Motor Claims</p>
-            </div>
-          </div>
-
-          <!-- User Details -->
-          <div style="display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; margin-bottom: 18px;">
-            <div style="display:flex; justify-content:space-between; padding: 6px 0; border-bottom: 1px solid var(--border);">
-              <span style="color:var(--muted)">Email</span>
-              <b>${esc(p.user.email || (p.slug + '@smartclaims.com'))}</b>
-            </div>
-            <div style="display:flex; justify-content:space-between; padding: 6px 0; border-bottom: 1px solid var(--border);">
-              <span style="color:var(--muted)">Department</span>
-              <b>Motor Third Party Claims</b>
-            </div>
-            <div style="display:flex; justify-content:space-between; padding: 6px 0; border-bottom: 1px solid var(--border);">
-              <span style="color:var(--muted)">Regional Office</span>
-              <b>Chennai Central Hub</b>
-            </div>
-          </div>
-
-          <!-- Security & Password Change Section -->
-          <div style="border-top: 1px solid var(--border); padding-top: 14px; margin-bottom: 16px;">
-            <div style="font-size: 12px; font-weight: 700; color: var(--text); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px; margin-bottom: 10px;">
-              ${icon('lock', 14)} Change Password
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 8px;">
-              <div>
-                <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px;">Current Password</label>
-                <input type="password" id="profile-curr-pw" placeholder="Enter current password" style="width: 100%; box-sizing: border-box; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);">
-              </div>
-              <div>
-                <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px;">New Password</label>
-                <input type="password" id="profile-new-pw" placeholder="Enter new password (min. 6 characters)" style="width: 100%; box-sizing: border-box; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);">
-              </div>
-              <div>
-                <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px;">Confirm New Password</label>
-                <input type="password" id="profile-confirm-pw" placeholder="Re-enter new password" style="width: 100%; box-sizing: border-box; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);">
-              </div>
-              <div id="profile-pw-msg" style="display: none; font-size: 11.5px; padding: 5px 8px; border-radius: 5px; margin-top: 2px;"></div>
-              <div style="margin-top: 4px;">
-                <button type="button" class="btn primary sm" data-act="profile-change-pw" style="font-size: 11.5px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 5px;">
-                  ${icon('check', 13)} Update Password
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Footer Actions -->
-          <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px;">
-            <button class="btn sm" data-act="close-modal">Close</button>
-          </div>
+        <div class="modal-h">
+          <div class="ico-tile" style="--c:#2563eb">${icon('settings', 18)}</div>
+          <h3>Settings &amp; Account Preferences</h3>
+          <button class="icon-btn" style="margin-left:auto" data-act="close-modal">${icon('x', 18)}</button>
+        </div>
+        <div class="modal-b" style="padding:18px 22px;max-height:76vh;overflow-y:auto">
+          ${TP.ui.accordion({
+        title: 'User Profile & Workspace',
+        sub: `${p.user.name} · ${p.name}`,
+        icon: 'user',
+        open: true,
+        body: TP.ui.infoGrid([
+          ['Full Name', `<b>${esc(p.user.name)}</b>`],
+          ['Role', esc(p.name)],
+          ['Email', esc(p.user.email || (p.slug + '@smartclaims.com'))],
+          ['Department', 'Motor Third Party Claims'],
+          ['Regional Office', 'Chennai Central Hub']
+        ], 3)
+      })}
+          ${TP.ui.accordion({
+        title: 'Availability & Display Preferences',
+        sub: 'Presence indicator, theme mode and layout density',
+        icon: 'sliders',
+        open: true,
+        body: `
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:center">
+                <div class="field">
+                  <label>Availability Status</label>
+                  <select class="select sm" onchange="localStorage.setItem('tp-user-presence',this.value);var d=document.getElementById('header-presence-dot');if(d)d.style.background={online:'#10b981',away:'#f59e0b',busy:'#ef4444',offline:'#94a3b8'}[this.value];TP.toast('Availability updated','checkCircle')">
+                    <option value="online" ${curPresence === 'online' ? 'selected' : ''}>Online</option>
+                    <option value="away" ${curPresence === 'away' ? 'selected' : ''}>Away</option>
+                    <option value="busy" ${curPresence === 'busy' ? 'selected' : ''}>Busy</option>
+                    <option value="offline" ${curPresence === 'offline' ? 'selected' : ''}>Offline</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Theme Mode</label>
+                  <button type="button" class="btn sm" data-act="theme">${icon(curTheme === 'dark' ? 'sun' : 'moon', 14)} ${curTheme === 'dark' ? 'Switch to Light' : 'Switch to Dark'}</button>
+                </div>
+                <div class="field">
+                  <label>Table Density</label>
+                  <button type="button" class="btn sm" data-act="density">${icon('sliders', 14)} ${curDense ? 'Comfortable' : 'Compact Mode'}</button>
+                </div>
+              </div>`
+      })}
+          ${TP.ui.accordion({
+        title: 'Security & Change Password',
+        sub: 'Update your Smart Claims account credentials',
+        icon: 'lock',
+        open: false,
+        body: `
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div>
+                  <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px;">Current Password</label>
+                  <input type="password" id="profile-curr-pw" placeholder="Enter current password" style="width: 100%; box-sizing: border-box; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);">
+                </div>
+                <div>
+                  <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px;">New Password</label>
+                  <input type="password" id="profile-new-pw" placeholder="Enter new password (min. 6 characters)" style="width: 100%; box-sizing: border-box; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);">
+                </div>
+                <div>
+                  <label style="display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px;">Confirm New Password</label>
+                  <input type="password" id="profile-confirm-pw" placeholder="Re-enter new password" style="width: 100%; box-sizing: border-box; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);">
+                </div>
+                <div id="profile-pw-msg" style="display: none; font-size: 11.5px; padding: 5px 8px; border-radius: 5px; margin-top: 2px;"></div>
+                <div style="margin-top: 4px;">
+                  <button type="button" class="btn primary sm" data-act="profile-change-pw" style="font-size: 11.5px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 5px;">
+                    ${icon('check', 13)} Update Password
+                  </button>
+                </div>
+              </div>`
+      })}
+        </div>
+        <div class="modal-f">
+          <button class="btn sm" data-act="close-modal">Close</button>
         </div>
       `);
     }
@@ -3928,18 +3925,30 @@
     else if (act === 'fnol-policy-search' || act === 'policy-search') {
       executeFnolPolicySearch();
     }
+    else if (act === 'fnol-confirm-review') {
+      TP.openFnolConfirmReview(p);
+    }
     else if (act === 'fnol-nav-step' || act === 'fnol-step-1' || act === 'fnol-step-2' || act === 'fnol-step-3') {
+      const s = TP.fnolState;
+      if (!s) return;
+      syncFnolFromDOM();
       const stepNum = act === 'fnol-step-1' ? 1 : act === 'fnol-step-2' ? 2 : act === 'fnol-step-3' ? 3 : parseInt(t.dataset.step, 10);
-      const targetId = t.dataset.target || (stepNum === 1 ? 'fnol-sec-policy' : stepNum === 2 ? 'fnol-sec-accident' : 'fnol-sec-review');
-      const targetEl = document.getElementById(targetId) || document.getElementById(stepNum === 1 ? 'fnol-sec-policy' : stepNum === 2 ? 'fnol-sec-accident' : 'fnol-sec-review');
-      const scrollContainer = document.getElementById('fnol-modal-body');
-      if (targetEl && scrollContainer) {
-        const navBar = document.getElementById('fnol-sticky-nav');
-        const navH = navBar ? navBar.offsetHeight : 50;
-        const cRect = scrollContainer.getBoundingClientRect();
-        const tRect = targetEl.getBoundingClientRect();
-        const targetTop = scrollContainer.scrollTop + (tRect.top - cRect.top) - navH + 4;
-        scrollContainer.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      if (stepNum === 3 && !s.reviewConfirmed) {
+        TP.openFnolConfirmReview(p);
+        return;
+      }
+      s.step = stepNum;
+      TP.renderFnolModal(p);
+      const targetId = t.dataset.target;
+      if (targetId) {
+        const targetEl = document.getElementById(targetId);
+        const scrollContainer = document.getElementById('fnol-modal-body');
+        if (targetEl && scrollContainer && typeof scrollContainer.scrollTo === 'function') {
+          const navBar = document.getElementById('fnol-sticky-nav');
+          const navH = navBar ? navBar.offsetHeight : 50;
+          const top = scrollContainer.scrollTop + (targetEl.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top) - navH + 4;
+          scrollContainer.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
       }
     }
     else if (act === 'fnol-fetch-edar') {
@@ -4045,17 +4054,21 @@
       if (!s) return;
 
       if (!validateStep1(s)) {
-        const sec1 = document.getElementById('fnol-sec-policy');
-        if (sec1) sec1.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        s.step = 1;
+        TP.renderFnolModal(p);
+        validateStep1(s);
         return;
       }
       if (!validateStep2(s)) {
-        const sec2 = document.getElementById('fnol-sec-accident');
-        if (sec2) sec2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        s.step = 2;
+        TP.renderFnolModal(p);
+        validateStep2(s);
         return;
       }
 
       if (s.isDelay && !s.delayExplanation.trim()) {
+        s.step = 2;
+        TP.renderFnolModal(p);
         TP.toast('Delay explanation is required for delayed intimation', 'alert');
         const expEl = document.getElementById('nc-delay-exp');
         if (expEl) {

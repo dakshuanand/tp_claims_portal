@@ -30,9 +30,20 @@
 
   TP.ownerOf = (c, p) => p.slug === 'claims_handler' || p.slug === 'claims_manager' ? c.handler : ([p.user.name].concat(TEAM))[TP.hash(c.id + p.slug) % 4];
 
-  // TP.canAct is defined centrally in store.js; fallback only if not present
+  // Enforce exact role-based canAct permissions
   if (!TP.canAct) {
-    TP.canAct = (p, c) => !p.readonly && p.slug !== 'mis' && (p.scope === 'all' ? p.slug === 'claims_handler' || p.slug === 'claims_manager' : p.statuses.includes(c.status));
+    TP.canAct = (p, c) => {
+      if (!p || p.readonly || p.slug === 'mis' || !c) return false;
+      if (p.slug === 'claims_handler') {
+        return ['intimated', 'nbnr', 'policy_validation', 'registered', 'under_investigation', 'offer_made', 'paid', 'closed'].includes(c.status);
+      }
+      if (p.slug === 'liability_assessor') return ['liability_assessment', 'quantum_assessment'].includes(c.status);
+      if (p.slug === 'claims_approver') return ['pending_approval', 'offer_made', 'repudiated'].includes(c.status);
+      if (p.slug === 'finance') return ['payment_initiated', 'payment_failed', 'award_compliance', 'paid'].includes(c.status);
+      if (p.slug === 'legal_officer' || p.slug === 'advocate') return TP.isLegalStatus ? TP.isLegalStatus(c.status) : false;
+      if (p.slug === 'claims_manager') return true;
+      return Array.isArray(p.statuses) && p.statuses.includes(c.status);
+    };
   }
 
   /* Next Action calculation with deadline */
@@ -496,7 +507,7 @@
           ${st.view === 'team' ? th('o', 'Assigned To', 1) : ''}
           ${st.cols.reserve ? th('reserve', 'Reserve', 1) : ''}
           ${th('age', 'Age', 1)}
-          <th style="width:72px;text-align:right">Actions</th>
+          <th style="width:104px;text-align:right">Actions</th>
         </tr>`;
 
         $('#tbody').innerHTML = slice.map(c => {
@@ -525,11 +536,14 @@
             <td class="mono">${c.ageDays}d</td>
             <td class="wq-actions-cell" style="white-space:nowrap;text-align:right">
               <div style="display:inline-flex;align-items:center;gap:4px">
-                <button type="button" class="icon-btn wq-action-btn wq-view-btn" data-act="view-claim" data-id="${c.slug}" title="View Claim Summary (Side Panel)" aria-label="View Claim Summary">
+                <button type="button" class="icon-btn wq-action-btn wq-view-btn" data-act="view-claim" data-id="${c.slug}" title="View Claim Summary" aria-label="View Claim Summary">
                   ${icon('eye', 14)}
                 </button>
-                <button type="button" class="icon-btn wq-action-btn wq-edit-btn" data-act="edit-claim" data-id="${c.slug}" title="Edit Work Item & Assignment" aria-label="Edit Work Item & Assignment">
-                  ${icon('pencil', 13)}
+                <button type="button" class="icon-btn wq-action-btn wq-lifecycle-btn" data-act="lifecycle-claim" data-id="${c.slug}" title="Open Claim Lifecycle" aria-label="Open Claim Lifecycle">
+                  ${icon('fileEdit', 14)}
+                </button>
+                <button type="button" class="icon-btn wq-action-btn wq-more-btn" data-act="row-menu" data-id="${c.slug}" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+                  ${icon('moreVertical', 14)}
                 </button>
               </div>
             </td>
@@ -581,15 +595,26 @@
           return;
         }
 
-        const editBtn = e.target.closest('[data-act="edit-claim"]');
-        if (editBtn) {
+        const lifecycleBtn = e.target.closest('[data-act="lifecycle-claim"]');
+        if (lifecycleBtn) {
           e.stopPropagation();
           e.preventDefault();
-          const id = editBtn.dataset.id;
+          closeRowMenu();
+          const id = lifecycleBtn.dataset.id;
           const claim = TP.byId[id] || (TP.claims && TP.claims.find(x => x.id === id || x.slug === id));
           if (claim) {
-            location.hash = `#/p/${p.slug}/work-item/${claim.slug}`;
+            location.hash = `#/p/${p.slug}/claim/${claim.slug}`;
           }
+          return;
+        }
+
+        const menuBtn = e.target.closest('[data-act="row-menu"]');
+        if (menuBtn) {
+          e.stopPropagation();
+          e.preventDefault();
+          const id = menuBtn.dataset.id;
+          const claim = TP.byId[id] || (TP.claims && TP.claims.find(x => x.id === id || x.slug === id));
+          if (claim) toggleRowMenu(menuBtn, claim);
           return;
         }
 
@@ -597,6 +622,7 @@
         if (viewBtn) {
           e.stopPropagation();
           e.preventDefault();
+          closeRowMenu();
           const id = viewBtn.dataset.id;
           const claim = TP.byId[id] || (TP.claims && TP.claims.find(x => x.id === id || x.slug === id));
           if (claim) openDrawer(claim);
@@ -604,15 +630,202 @@
         }
 
         const tr = e.target.closest('tr[data-id]');
-        if (tr) openDrawer(TP.byId[tr.dataset.id]);
+        if (tr) { closeRowMenu(); openDrawer(TP.byId[tr.dataset.id]); }
       });
+
+      /* Row Three-Dot Menu + Reassign Claim Workflow */
+      let activeRowMenuBtn = null;
+      const getOrCreateRowMenu = () => {
+        let m = document.getElementById('wq-row-menu');
+        if (!m) {
+          m = document.createElement('div');
+          m.id = 'wq-row-menu';
+          m.className = 'wq-row-menu';
+          m.setAttribute('role', 'menu');
+          document.body.appendChild(m);
+        }
+        return m;
+      };
+      const closeRowMenu = () => {
+        const m = document.getElementById('wq-row-menu');
+        if (m) m.classList.remove('open');
+        if (activeRowMenuBtn) {
+          activeRowMenuBtn.setAttribute('aria-expanded', 'false');
+          activeRowMenuBtn = null;
+        }
+      };
+      const openReassignClaimModal = (c) => {
+        const currentAssigneeName = c.handler || p.user.name || 'Dakshata A A';
+        const todayStr = new Date().toISOString().slice(0, 10);
+        TP.openModal(`
+          <div class="modal-h">
+            <div class="ico-tile" style="--c:#2563eb">${icon('users', 18)}</div>
+            <div>
+              <h3>Reassign Claim (${esc(c.id)})</h3>
+              <div style="font-size:11.5px;color:var(--muted)">${esc(c.claimant)} &middot; ${esc(c.loss)} &middot; Current Assignee: <b>${esc(currentAssigneeName)}</b></div>
+            </div>
+            <button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button>
+          </div>
+          <div class="modal-b">
+            <div class="form">
+              <div class="field full">
+                <label>Reassign To <span style="color:#ef4444">*</span></label>
+                <div style="position:relative;margin-bottom:6px">
+                  <input type="text" id="rw-emp-search" placeholder="Search employees by name, ID or department…" style="padding-left:28px">
+                  <span style="position:absolute;left:9px;top:9px;color:var(--muted)">${icon('search', 14)}</span>
+                </div>
+                <select id="rw-emp-select" required>
+                  <option value="">-- Select Authorized Employee to Reassign --</option>
+                  ${TP.EMPLOYEES.map(emp => `
+                    <option value="${emp.id}" ${emp.name.toLowerCase() === currentAssigneeName.toLowerCase() ? 'data-is-current="1"' : ''}>
+                      ${esc(emp.name)} — ${esc(emp.role)} (${esc(emp.dept)} · ${esc(emp.id)}) ${emp.name.toLowerCase() === currentAssigneeName.toLowerCase() ? '★ [Current]' : ''}
+                    </option>`).join('')}
+                </select>
+              </div>
+              <div class="field full" id="rw-emp-preview" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 12px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <div><b id="rw-preview-name"></b><div id="rw-preview-meta" style="font-size:11px;color:var(--muted)"></div></div>
+                  <span id="rw-preview-workload" class="chip blue" style="font-size:10.5px"></span>
+                </div>
+              </div>
+              <div class="field">
+                <label>Assignment Date</label>
+                <input type="date" id="rw-assign-date" value="${todayStr}">
+              </div>
+              <div class="field">
+                <label>Assignment Reason <span style="color:#ef4444">*</span></label>
+                <select id="rw-reason" required>
+                  <option value="">-- Select Reason (Required) --</option>
+                  <option value="Workload Balancing & Capacity Distribution">Workload Balancing &amp; Capacity Distribution</option>
+                  <option value="Handler Leave / Extended Absence">Handler Leave / Extended Absence</option>
+                  <option value="Jurisdiction & Tribunal Specialization">Jurisdiction &amp; Tribunal Specialization</option>
+                  <option value="Escalation / High-Value Transition (> ₹25 Lakhs)">Escalation / High-Value Transition (&gt; ₹25 Lakhs)</option>
+                  <option value="DoA Matrix Threshold Reallocation">DoA Matrix Threshold Reallocation</option>
+                  <option value="Senior Management Directive / Review">Senior Management Directive / Review</option>
+                  <option value="Investigation / Specialized Assessment Handover">Investigation / Specialized Assessment Handover</option>
+                  <option value="Other Handover">Other Handover</option>
+                </select>
+              </div>
+              <div class="field full">
+                <label>Remarks / Handover Instructions</label>
+                <textarea id="rw-remarks" rows="2" placeholder="Specific notes or pending action items for the new assignee…"></textarea>
+              </div>
+            </div>
+          </div>
+          <div class="modal-f">
+            <button type="button" class="btn" data-act="close">Cancel</button>
+            <button type="button" class="btn primary" id="btn-submit-rw-reassign">${icon('check', 14)} Confirm Reassignment</button>
+          </div>
+        `);
+
+        const empSearch = document.getElementById('rw-emp-search');
+        const empSelect = document.getElementById('rw-emp-select');
+        const prevBox = document.getElementById('rw-emp-preview');
+        if (empSearch && empSelect) {
+          empSearch.addEventListener('input', (ev) => {
+            const q = ev.target.value.toLowerCase().trim();
+            Array.from(empSelect.options).forEach((opt, i) => {
+              if (i === 0) return;
+              opt.style.display = (!q || opt.textContent.toLowerCase().includes(q)) ? '' : 'none';
+            });
+          });
+        }
+        if (empSelect && prevBox) {
+          empSelect.addEventListener('change', () => {
+            const emp = TP.EMPLOYEES.find(x => x.id === empSelect.value);
+            if (!emp) { prevBox.style.display = 'none'; return; }
+            prevBox.style.display = 'block';
+            document.getElementById('rw-preview-name').textContent = emp.name;
+            document.getElementById('rw-preview-meta').textContent = `${emp.role} · ${emp.dept} · ${emp.id}`;
+            document.getElementById('rw-preview-workload').textContent = `${emp.activeClaims} Active Claims`;
+          });
+        }
+
+        const sub = document.getElementById('btn-submit-rw-reassign');
+        if (sub) {
+          sub.onclick = () => {
+            if (p.readonly || p.slug === 'mis') { TP.toast('Role not authorized to reassign claims', 'alert'); return; }
+            const empId = empSelect ? empSelect.value : '';
+            const newEmp = TP.EMPLOYEES.find(x => x.id === empId);
+            if (!newEmp) { TP.toast('Please select an authorized employee', 'alert'); empSelect && empSelect.focus(); return; }
+            if (newEmp.name.toLowerCase() === currentAssigneeName.toLowerCase()) { TP.toast(`${newEmp.name} is already the active assignee`, 'alert'); return; }
+            const reasonSel = document.getElementById('rw-reason');
+            const reason = reasonSel ? reasonSel.value : '';
+            if (!reason) { TP.toast('Assignment Reason is mandatory', 'alert'); reasonSel && reasonSel.focus(); return; }
+            const assignDate = (document.getElementById('rw-assign-date')?.value) || todayStr;
+            const remarks = (document.getElementById('rw-remarks')?.value || '').trim();
+
+            const prevAssignee = c.handler || 'Unassigned';
+            c.handler = newEmp.name;
+            c.assignmentHistory = c.assignmentHistory || [];
+            c.assignmentHistory.unshift({ previousAssignee: prevAssignee, newAssignee: newEmp.name, reassignedBy: p.user.name, date: assignDate, reason, remarks });
+            if (TP.addAudit) TP.addAudit(c, p.user.name, `Reassigned (${prevAssignee} -> ${newEmp.name})`, reason + (remarks ? ' — ' + remarks : ''));
+            TP.touch();
+            TP.closeAll();
+            TP.toast(`Claim ${c.id} reassigned to ${newEmp.name}`, 'user');
+            draw();
+          };
+        }
+      };
+      const toggleRowMenu = (btn, claim) => {
+        const m = getOrCreateRowMenu();
+        const sameOpen = m.classList.contains('open') && activeRowMenuBtn === btn;
+        closeRowMenu();
+        if (sameOpen) return;
+        m.innerHTML = `<button type="button" class="wq-row-menu-item" data-act="reassign-claim" data-id="${esc(claim.slug)}" role="menuitem">${icon('users', 13)} <span>Reassign Claim</span></button>`;
+        m.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+        activeRowMenuBtn = btn;
+        if (typeof btn.getBoundingClientRect === 'function') {
+          const r = btn.getBoundingClientRect();
+          const mw = 172, mh = 44;
+          const top = (r.bottom + mh + 8 > (window.innerHeight || 900)) ? Math.max(8, r.top - mh - 4) : (r.bottom + 4);
+          const left = Math.max(8, r.right - mw);
+          m.style.top = top + 'px';
+          m.style.left = left + 'px';
+        }
+        const reassignBtn = m.querySelector('[data-act="reassign-claim"]');
+        if (reassignBtn) {
+          reassignBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            closeRowMenu();
+            openReassignClaimModal(claim);
+          };
+        }
+      };
+
+      if (TP._wqRowMenuOutside) document.removeEventListener('click', TP._wqRowMenuOutside);
+      if (TP._wqRowMenuEsc) document.removeEventListener('keydown', TP._wqRowMenuEsc);
+      TP._wqRowMenuOutside = (ev) => {
+        const m = document.getElementById('wq-row-menu');
+        if (m && !m.contains(ev.target) && (!activeRowMenuBtn || !activeRowMenuBtn.contains(ev.target))) {
+          closeRowMenu();
+        }
+      };
+      TP._wqRowMenuEsc = (ev) => { if (ev.key === 'Escape') closeRowMenu(); };
+      document.addEventListener('click', TP._wqRowMenuOutside);
+      document.addEventListener('keydown', TP._wqRowMenuEsc);
+      const tblScroll = document.querySelector('.wq-table-scroll');
+      if (tblScroll) tblScroll.addEventListener('scroll', closeRowMenu, { passive: true });
       $('#pager').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { st.page = +b.dataset.p; draw(); } });
       $('#bulk').addEventListener('click', e => {
         const b = e.target.closest('[data-bulk]'); if (!b) return; const ids = [...st.sel]; const cs = ids.map(id => TP.byId[id.replace('/', '-')]);
         if (b.dataset.bulk === 'clr') st.sel.clear();
         if (b.dataset.bulk === 'csv') TP.exportCSV(cs, 'selected-claims', p.slug);
         if (b.dataset.bulk === 'assign') { cs.forEach(c => c.handler = p.user.name); TP.toast(cs.length + ' claims assigned to you', 'user'); st.sel.clear(); }
-        if (b.dataset.bulk === 'adv') { let k = 0; cs.forEach(c => { const nx = TP.STATUS[c.status].next[0]; if (nx && TP.canAct(p, c)) { TP.setStatus(c, nx, p.name); k++; } }); TP.toast(k ? k + ' claims advanced' : 'None of the selected claims can be advanced by your persona', k ? 'check' : 'alert'); st.sel.clear(); }
+        if (b.dataset.bulk === 'adv') {
+          let k = 0, blockedMsg = '';
+          cs.forEach(c => {
+            const nx = TP.STATUS[c.status].next[0];
+            if (nx && nx !== 'repudiated' && TP.canAct(p, c)) {
+              const res = TP.setStatus(c, nx, p.name, 'Bulk advance from Work Queue');
+              if (!res || res.ok !== false) k++;
+              else if (!blockedMsg) blockedMsg = res.reason;
+            }
+          });
+          TP.toast(k ? k + ' claims advanced' : (blockedMsg || 'None of the selected claims can be advanced by your persona'), k ? 'check' : 'alert');
+          st.sel.clear();
+        }
         draw();
       });
 
@@ -639,11 +852,24 @@
           ` : `
             <button class="btn" id="dr-put-hold" style="color:#d97706;display:inline-flex;align-items:center;gap:4px">${icon('clock', 13)} Hold Claim</button>
           `}
-          ${can && s.next[0] ? `<button class="btn" id="dr-adv">→ ${TP.STATUS[s.next[0]].short}</button>` : ''}
+          ${can && s.next[0]
+            ? (s.next[0] === 'repudiated'
+              ? `<button class="btn" disabled style="opacity:0.65;cursor:not-allowed">Open claim to Raise Denial</button>`
+              : `<button class="btn" id="dr-adv">&rarr; ${TP.STATUS[s.next[0]].short}</button>`)
+            : `<button class="btn" disabled style="opacity:0.65;cursor:not-allowed">${icon('lock', 12)} Owned by ${TP.statusOwner(c.status)}</button>`}
         </div>`);
 
         const ab = document.getElementById('dr-adv');
-        if (ab) ab.addEventListener('click', () => { TP.setStatus(c, s.next[0], p.name); TP.closeAll(); TP.toast(c.id + ' → ' + TP.STATUS[s.next[0]].label, 'check'); draw(); });
+        if (ab) ab.addEventListener('click', () => {
+          const res = TP.setStatus(c, s.next[0], p.name, 'Advanced from Work Queue drawer');
+          if (res && res.ok === false) {
+            TP.toast(res.reason, 'alert');
+            return;
+          }
+          TP.closeAll();
+          TP.toast(c.id + ' → ' + TP.STATUS[c.status].label, 'check');
+          draw();
+        });
 
         const resumeBtn = document.getElementById('dr-resume-hold');
         if (resumeBtn) {
@@ -740,547 +966,6 @@
         }
       }
     };
-    return { html, after };
-  };
-
-  /* ============================================================
-     Dedicated Edit Work Item & Assignment Page
-     ============================================================ */
-  TP.pages.editWorkItem = function (p, idOrSlug, q) {
-    p = p || (TP.ctx && TP.ctx.persona) || { slug: 'claims_handler', user: { name: 'Dakshata A A' } };
-    const c = TP.byId[idOrSlug] || (TP.claims && TP.claims.find(x => x.id === idOrSlug || x.slug === idOrSlug));
-
-    if (!c) {
-      return {
-        html: `
-          <div class="card" style="padding:28px;text-align:center;max-width:560px;margin:30px auto">
-            <div class="ico-tile" style="--c:#ef4444;margin:0 auto 12px">${icon('alert', 24)}</div>
-            <h3 style="font-size:18px;margin-bottom:8px">Work Item Not Found</h3>
-            <p style="color:var(--muted);font-size:13px;margin-bottom:18px">The requested claim work item could not be retrieved from the portfolio.</p>
-            <a href="#/p/${p.slug}/queue" class="btn primary">${icon('chevronLeft', 14)} Return to Work Queue</a>
-          </div>
-        `,
-        after() {}
-      };
-    }
-
-    // Ensure assignment history is maintained
-    if (!c.assignmentHistory || !c.assignmentHistory.length) {
-      c.assignmentHistory = [
-        {
-          previousAssignee: 'System / Intake',
-          newAssignee: c.handler || 'Dakshata A A',
-          reassignedBy: 'System Auto-Allocation',
-          date: TP.fmtDate(c.regDate || TP.today),
-          reason: 'Initial allocation upon claim registration',
-          remarks: 'Automatic workload routing based on state jurisdiction and loss category.'
-        }
-      ];
-    }
-
-    if (!c.taskDescription) {
-      const na = TP.nextActionOf(c);
-      c.taskDescription = `Review and execute pending milestone: ${na.text}. Follow up with concerned authorities, IO and legal counsel as per statutory guidelines.`;
-    }
-
-    const currentAssigneeName = c.handler || 'Dakshata A A';
-    const currentEmp = TP.EMPLOYEES.find(e => e.name.toLowerCase() === currentAssigneeName.toLowerCase()) || {
-      id: 'EMP-CH-305',
-      name: currentAssigneeName,
-      role: 'Claims Handler',
-      dept: 'Claims Handling',
-      email: currentAssigneeName.toLowerCase().replace(/\s+/g, '.') + '@smartclaims.com',
-      activeClaims: 12
-    };
-
-    const na = TP.nextActionOf(c);
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const defaultDueDate = na.due && !na.due.includes('—') ? na.due : TP.fmtDate(TP.addDays(TP.today, c.dueIn || 5));
-    const defaultFollowup = c.followupDate || TP.fmtDate(TP.addDays(TP.today, 7));
-
-    const html = `
-      <div class="edit-wi-wrap">
-        <!-- Top Navigation & Action Controls -->
-        <div class="edit-wi-top-nav">
-          <div class="edit-wi-top-left">
-            <a href="#/p/${p.slug}/queue" class="edit-wi-back-btn">
-              ${icon('chevronLeft', 14)} Back to Work Queue
-            </a>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <span style="font-size:12px;color:var(--muted)">Claim Number:</span>
-              <b class="mono" style="font-size:16px;color:var(--primary)">${esc(c.id)}</b>
-              ${TP.statusChip(c.status)}
-              ${TP.prioChip(c.priority)}
-              <span class="chip ${c.loss === 'Death' ? 'red' : 'blue'}" style="font-size:11px">${esc(c.loss)}</span>
-            </div>
-          </div>
-          <div style="display:inline-flex;align-items:center;gap:8px">
-            <button type="button" class="btn" id="ewi-btn-cancel-top">
-              ${icon('x', 14)} Cancel
-            </button>
-            <button type="button" class="btn" id="ewi-btn-save-top">
-              ${icon('check', 14)} Save Changes
-            </button>
-            <button type="button" class="btn primary" id="ewi-btn-reassign-top">
-              ${icon('user', 14)} Reassign Work
-            </button>
-          </div>
-        </div>
-
-        <!-- Metric Summary Strip -->
-        <div class="edit-wi-summary-bar">
-          <div class="edit-wi-metric-card">
-            <div class="edit-wi-metric-icon" style="color:var(--primary)">${icon('layers', 18)}</div>
-            <div class="edit-wi-metric-data">
-              <small>Current Stage / Phase</small>
-              <b>${esc(c.stage)} · ${esc(TP.STATUS[c.status].phase)}</b>
-            </div>
-          </div>
-          <div class="edit-wi-metric-card">
-            <div class="edit-wi-metric-icon" style="color:#059669">${icon('user', 18)}</div>
-            <div class="edit-wi-metric-data">
-              <small>Currently Assigned To</small>
-              <b>${esc(currentAssigneeName)}</b>
-            </div>
-          </div>
-          <div class="edit-wi-metric-card">
-            <div class="edit-wi-metric-icon" style="color:${na.isOverdue ? '#ef4444' : '#f59e0b'}">${icon('clock', 18)}</div>
-            <div class="edit-wi-metric-data">
-              <small>Next Action & Deadline</small>
-              <b>${esc(na.due)} · ${esc(na.text)}</b>
-            </div>
-          </div>
-          <div class="edit-wi-metric-card">
-            <div class="edit-wi-metric-icon" style="color:#8b5cf6">${icon('wallet', 18)}</div>
-            <div class="edit-wi-metric-data">
-              <small>Reserve Exposure</small>
-              <b>${TP.fmtLakh(c.reserve)}</b>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2-Column Responsive Workspace Grid -->
-        <div class="edit-wi-grid">
-          
-          <!-- LEFT COLUMN: A. Claim & Work Details + D. Assignment History -->
-          <div style="display:flex;flex-direction:column;gap:16px">
-            
-            <!-- SECTION A: Claim & Work Details -->
-            <div class="edit-wi-card">
-              <div class="edit-wi-card-h">
-                <h3>${icon('briefcase', 16)} A. Claim & Work Details</h3>
-                <span style="font-size:11px;color:var(--muted)">Claim particulars & task description</span>
-              </div>
-              <div class="edit-wi-card-b">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;font-size:12px">
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Claimant Name</label>
-                    <div style="font-weight:600;color:var(--text)">${esc(c.claimant)} (${c.age || '—'}, ${c.gender || '—'})</div>
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Policy Number</label>
-                    <div class="mono" style="font-weight:600;color:var(--text)">${esc(c.policy)}</div>
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Insured Vehicle</label>
-                    <div class="mono" style="font-weight:600;color:var(--text)">${esc(c.vehicle)}</div>
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Accident Location & Date</label>
-                    <div style="font-weight:600;color:var(--text)">${TP.fmtDate(c.accDate)} · ${esc(c.city)}</div>
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Police Station & FIR</label>
-                    <div style="font-weight:600;color:var(--text)">${esc(c.ps)} · <span class="mono">${esc(c.firNo)}</span></div>
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Court / Tribunal</label>
-                    <div style="font-weight:600;color:var(--text)">${esc(c.court || ('MACT ' + c.city))} ${c.caseNo ? `· <span class="mono">${esc(c.caseNo)}</span>` : ''}</div>
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Current Status</label>
-                    <div>${TP.statusChip(c.status)}</div>
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:2px">Next Action</label>
-                    <div style="font-weight:600;color:var(--primary)">${esc(na.text)}</div>
-                  </div>
-                </div>
-
-                <div style="margin-top:4px">
-                  <label for="ewi-task-desc" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                    Task Description & Work Objectives
-                  </label>
-                  <textarea id="ewi-task-desc" rows="3" class="input full" style="font-size:12.5px;line-height:1.4;resize:vertical;padding:8px 10px;width:100%;box-sizing:border-box" placeholder="Describe specific instructions, investigation requirements or settlement milestones...">${esc(c.taskDescription)}</textarea>
-                </div>
-              </div>
-            </div>
-
-            <!-- SECTION D: Assignment History -->
-            <div class="edit-wi-card">
-              <div class="edit-wi-card-h">
-                <h3>${icon('clipboardCheck', 16)} D. Assignment History</h3>
-                <span style="font-size:11px;color:var(--muted)">Audit log of previous handovers</span>
-              </div>
-              <div class="edit-wi-card-b" style="padding:0">
-                <div style="overflow-x:auto">
-                  <table class="edit-wi-history-table">
-                    <thead>
-                      <tr>
-                        <th>Date</th>
-                        <th>Previous Assignee</th>
-                        <th>New Assignee</th>
-                        <th>Reassigned By</th>
-                        <th>Reason & Remarks</th>
-                      </tr>
-                    </thead>
-                    <tbody id="ewi-history-tbody">
-                      ${c.assignmentHistory.map(h => `
-                        <tr>
-                          <td class="mono" style="font-weight:600;white-space:nowrap">${esc(h.date)}</td>
-                          <td><span class="chip gray" style="font-size:11px">${esc(h.previousAssignee)}</span></td>
-                          <td><span class="chip blue" style="font-size:11px;font-weight:600">${esc(h.newAssignee)}</span></td>
-                          <td><small style="color:var(--muted)">${esc(h.reassignedBy)}</small></td>
-                          <td>
-                            <div style="font-weight:600;color:var(--text)">${esc(h.reason)}</div>
-                            ${h.remarks ? `<div style="font-size:11px;color:var(--text-2);margin-top:2px"><em>${esc(h.remarks)}</em></div>` : ''}
-                          </td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-          <!-- RIGHT COLUMN: B. Assignment Details (MAIN) + C. Priority & SLA -->
-          <div style="display:flex;flex-direction:column;gap:16px">
-            
-            <!-- SECTION B: Assignment Details (Main functionality) -->
-            <div class="edit-wi-card highlight">
-              <div class="edit-wi-card-h" style="background:color-mix(in srgb,var(--primary) 10%,var(--surface-2))">
-                <h3 style="color:var(--primary)">${icon('users', 16)} B. Assignment Details</h3>
-                <span class="chip blue" style="font-size:10px;font-weight:700">Primary Functionality</span>
-              </div>
-              <div class="edit-wi-card-b">
-                <!-- Currently Assigned To -->
-                <div>
-                  <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                    Currently Assigned To
-                  </label>
-                  <div class="edit-wi-curr-emp">
-                    <div style="display:flex;align-items:center;gap:10px">
-                      <div class="mini-av" style="--c:#2563eb;width:34px;height:34px;font-size:12px">
-                        ${TP.initials(currentEmp.name)}
-                      </div>
-                      <div>
-                        <div style="font-weight:700;color:var(--text);font-size:13px">${esc(currentEmp.name)}</div>
-                        <div style="font-size:11px;color:var(--muted)">${esc(currentEmp.role)} · ${esc(currentEmp.dept)} · <span class="mono">${esc(currentEmp.id)}</span></div>
-                      </div>
-                    </div>
-                    <span class="chip green" style="font-size:10.5px">Active Assignee</span>
-                  </div>
-                </div>
-
-                <!-- Reassign To (Searchable Employee Dropdown) -->
-                <div>
-                  <label for="ewi-reassign-select" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                    Reassign To <span style="color:#ef4444">*</span>
-                  </label>
-                  <div style="position:relative;margin-bottom:6px">
-                    <input type="text" id="ewi-emp-search" placeholder="Type to filter employees by name, ID or department…" class="input full" style="padding-left:28px;height:34px;font-size:12px;width:100%;box-sizing:border-box">
-                    <span style="position:absolute;left:8px;top:9px;color:var(--muted)">${icon('search', 14)}</span>
-                  </div>
-                  <select id="ewi-reassign-select" class="select full" style="height:36px;font-size:12.5px;width:100%">
-                    <option value="">-- Select Authorized Employee to Reassign --</option>
-                    ${TP.EMPLOYEES.map(emp => `
-                      <option value="${emp.id}" ${emp.name.toLowerCase() === currentAssigneeName.toLowerCase() ? 'data-is-current="1"' : ''}>
-                        ${emp.name} — ${emp.role} (${emp.dept} · ${emp.id}) ${emp.name.toLowerCase() === currentAssigneeName.toLowerCase() ? '★ [Current Assignee]' : ''}
-                      </option>
-                    `).join('')}
-                  </select>
-                </div>
-
-                <!-- Selected Employee Preview Box -->
-                <div id="ewi-selected-preview" style="display:none">
-                  <label style="display:block;font-size:11px;font-weight:600;color:var(--primary);margin-bottom:2px">
-                    Selected New Assignee
-                  </label>
-                  <div class="edit-wi-emp-preview">
-                    <div style="display:flex;align-items:center;gap:10px">
-                      <div class="mini-av" id="ewi-preview-avatar" style="--c:#059669;width:32px;height:32px;font-size:11px">EA</div>
-                      <div>
-                        <div id="ewi-preview-name" style="font-weight:700;color:var(--text);font-size:12.5px">Employee Name</div>
-                        <div id="ewi-preview-meta" style="font-size:11px;color:var(--muted)">Role · Department · ID</div>
-                      </div>
-                    </div>
-                    <div style="text-align:right">
-                      <span id="ewi-preview-workload" class="chip blue" style="font-size:10px">0 Active Claims</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Assignment Date & Assignment Reason -->
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                  <div>
-                    <label for="ewi-assign-date" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                      Assignment Date
-                    </label>
-                    <input type="date" id="ewi-assign-date" value="${todayStr}" class="input full" style="height:34px;font-size:12px;width:100%;box-sizing:border-box">
-                  </div>
-                  <div>
-                    <label for="ewi-assign-reason" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                      Assignment Reason <span style="color:#ef4444">*</span>
-                    </label>
-                    <select id="ewi-assign-reason" class="select full" style="height:34px;font-size:12px;width:100%" required>
-                      <option value="">-- Select Reason (Required) --</option>
-                      <option value="Workload Balancing & Capacity Distribution">Workload Balancing & Capacity Distribution</option>
-                      <option value="Handler Leave / Extended Absence">Handler Leave / Extended Absence</option>
-                      <option value="Jurisdiction & Tribunal Specialization">Jurisdiction & Tribunal Specialization</option>
-                      <option value="Escalation / High-Value Transition (> ₹25 Lakhs)">Escalation / High-Value Transition (> ₹25 Lakhs)</option>
-                      <option value="DoA Matrix Threshold Reallocation">DoA Matrix Threshold Reallocation</option>
-                      <option value="Senior Management Directive / Review">Senior Management Directive / Review</option>
-                      <option value="Investigation / Specialized Assessment Handover">Investigation / Specialized Assessment Handover</option>
-                      <option value="Other Handover">Other Handover</option>
-                    </select>
-                  </div>
-                </div>
-
-                <!-- Handover Remarks -->
-                <div>
-                  <label for="ewi-remarks" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                    Remarks / Handover Instructions
-                  </label>
-                  <textarea id="ewi-remarks" rows="2" class="input full" style="font-size:12.5px;line-height:1.4;resize:vertical;padding:8px 10px;width:100%;box-sizing:border-box" placeholder="Specific notes, pending action items or special instructions for the new handler..."></textarea>
-                </div>
-              </div>
-            </div>
-
-            <!-- SECTION C: Priority & SLA -->
-            <div class="edit-wi-card">
-              <div class="edit-wi-card-h">
-                <h3>${icon('clock', 16)} C. Priority & SLA</h3>
-                <span style="font-size:11px;color:var(--muted)">Task escalation & calendar reminders</span>
-              </div>
-              <div class="edit-wi-card-b">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                  <div>
-                    <label for="ewi-priority" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                      Priority Level
-                    </label>
-                    <select id="ewi-priority" class="select full" style="height:34px;font-size:12px;width:100%">
-                      <option value="Critical" ${c.priority === 'Critical' ? 'selected' : ''}>Critical (24h SLA)</option>
-                      <option value="High" ${c.priority === 'High' ? 'selected' : ''}>High (3-5d SLA)</option>
-                      <option value="Medium" ${c.priority === 'Medium' ? 'selected' : ''}>Medium (7-14d SLA)</option>
-                      <option value="Low" ${c.priority === 'Low' ? 'selected' : ''}>Low (Standard)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="ewi-due-date" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                      Due Date & SLA
-                    </label>
-                    <input type="text" id="ewi-due-date" value="${esc(defaultDueDate)}" class="input full" style="height:34px;font-size:12px;width:100%;box-sizing:border-box">
-                  </div>
-                </div>
-
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                  <div>
-                    <label for="ewi-followup-date" style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                      Follow-up Date
-                    </label>
-                    <input type="text" id="ewi-followup-date" value="${esc(defaultFollowup)}" class="input full" style="height:34px;font-size:12px;width:100%;box-sizing:border-box">
-                  </div>
-                  <div>
-                    <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-2);margin-bottom:4px">
-                      Current SLA Status
-                    </label>
-                    <div style="display:flex;align-items:center;height:34px;padding:0 8px">
-                      ${TP.slaChip(c, p.slug)}
-                    </div>
-                  </div>
-                </div>
-
-                <div style="padding-top:4px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px">
-                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer">
-                    <input type="checkbox" id="ewi-notify-email" checked>
-                    <span>Send email notification & assignment summary to new assignee</span>
-                  </label>
-                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer">
-                    <input type="checkbox" id="ewi-sync-diary" checked>
-                    <span>Add to assignee's daily work diary and calendar sync</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-        </div>
-
-        <!-- Sticky Bottom Actions -->
-        <div class="edit-wi-bottom-bar">
-          <button type="button" class="btn" id="ewi-btn-cancel-bottom">
-            ${icon('x', 14)} Cancel
-          </button>
-          <div style="display:inline-flex;align-items:center;gap:8px">
-            <button type="button" class="btn" id="ewi-btn-save-bottom">
-              ${icon('check', 14)} Save Changes
-            </button>
-            <button type="button" class="btn primary" id="ewi-btn-reassign-bottom">
-              ${icon('user', 14)} Reassign Work
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    const after = (root) => {
-      if (!root) return;
-      const empSelect = root.querySelector('#ewi-reassign-select');
-      const empSearch = root.querySelector('#ewi-emp-search');
-      const previewBox = root.querySelector('#ewi-selected-preview');
-      const previewName = root.querySelector('#ewi-preview-name');
-      const previewMeta = root.querySelector('#ewi-preview-meta');
-      const previewWorkload = root.querySelector('#ewi-preview-workload');
-      const previewAvatar = root.querySelector('#ewi-preview-avatar');
-
-      // Live search filter on employee dropdown
-      if (empSearch && empSelect) {
-        empSearch.addEventListener('input', (e) => {
-          const q = e.target.value.toLowerCase().trim();
-          Array.from(empSelect.options).forEach((opt, idx) => {
-            if (idx === 0) return;
-            const txt = opt.textContent.toLowerCase();
-            opt.style.display = (!q || txt.includes(q)) ? '' : 'none';
-          });
-        });
-      }
-
-      // Live preview update on employee selection
-      const updatePreview = () => {
-        if (!empSelect || !previewBox) return;
-        const empId = empSelect.value;
-        const emp = TP.EMPLOYEES.find(e => e.id === empId);
-        if (emp) {
-          previewBox.style.display = 'block';
-          if (previewName) previewName.textContent = emp.name;
-          if (previewMeta) previewMeta.textContent = `${emp.role} · ${emp.dept} · ${emp.id} (${emp.email})`;
-          if (previewWorkload) previewWorkload.textContent = `${emp.activeClaims} Active Claims`;
-          if (previewAvatar) previewAvatar.textContent = TP.initials(emp.name);
-        } else {
-          previewBox.style.display = 'none';
-        }
-      };
-      if (empSelect) empSelect.addEventListener('change', updatePreview);
-
-      // Cancel button handler
-      const handleCancel = () => {
-        location.hash = `#/p/${p.slug}/queue`;
-      };
-      const btnCancelTop = root.querySelector('#ewi-btn-cancel-top');
-      const btnCancelBottom = root.querySelector('#ewi-btn-cancel-bottom');
-      if (btnCancelTop) btnCancelTop.onclick = handleCancel;
-      if (btnCancelBottom) btnCancelBottom.onclick = handleCancel;
-
-      // Save Changes button handler (saves priority, task description, followup without changing assignee)
-      const handleSave = () => {
-        const taskDesc = root.querySelector('#ewi-task-desc');
-        const prioSel = root.querySelector('#ewi-priority');
-        const followup = root.querySelector('#ewi-followup-date');
-
-        if (taskDesc) c.taskDescription = taskDesc.value.trim() || c.taskDescription;
-        if (prioSel) c.priority = prioSel.value;
-        if (followup) c.followupDate = followup.value.trim() || c.followupDate;
-
-        TP.touch();
-        TP.toast(`Work item ${c.id} details updated successfully`, 'check');
-        location.hash = `#/p/${p.slug}/queue`;
-      };
-      const btnSaveTop = root.querySelector('#ewi-btn-save-top');
-      const btnSaveBottom = root.querySelector('#ewi-btn-save-bottom');
-      if (btnSaveTop) btnSaveTop.onclick = handleSave;
-      if (btnSaveBottom) btnSaveBottom.onclick = handleSave;
-
-      // Reassign Work button handler
-      const handleReassign = () => {
-        if (p.readonly || p.slug === 'mis') {
-          TP.toast('Your user role does not have authorization to reassign claims', 'alert');
-          return;
-        }
-
-        const empId = empSelect ? empSelect.value : '';
-        if (!empId) {
-          TP.toast('Please select an authorized employee to reassign this work item', 'alert');
-          if (empSelect) empSelect.focus();
-          return;
-        }
-
-        const newEmp = TP.EMPLOYEES.find(e => e.id === empId);
-        if (!newEmp) {
-          TP.toast('Invalid employee selected', 'alert');
-          return;
-        }
-
-        if (newEmp.name.toLowerCase() === currentAssigneeName.toLowerCase()) {
-          TP.toast(`${newEmp.name} is already the active assignee on this claim. Choose another employee or click Save Changes.`, 'alert');
-          if (empSelect) empSelect.focus();
-          return;
-        }
-
-        const reasonSel = root.querySelector('#ewi-assign-reason');
-        const reason = reasonSel ? reasonSel.value : '';
-        if (!reason) {
-          TP.toast('Assignment Reason is mandatory before reassigning work', 'alert');
-          if (reasonSel) reasonSel.focus();
-          return;
-        }
-
-        const remarksEl = root.querySelector('#ewi-remarks');
-        const remarks = remarksEl ? remarksEl.value.trim() : '';
-        const assignDateEl = root.querySelector('#ewi-assign-date');
-        const assignDate = (assignDateEl && assignDateEl.value) ? assignDateEl.value : todayStr;
-
-        const taskDesc = root.querySelector('#ewi-task-desc');
-        const prioSel = root.querySelector('#ewi-priority');
-        const followup = root.querySelector('#ewi-followup-date');
-
-        if (taskDesc) c.taskDescription = taskDesc.value.trim() || c.taskDescription;
-        if (prioSel) c.priority = prioSel.value;
-        if (followup) c.followupDate = followup.value.trim() || c.followupDate;
-
-        const prevAssignee = c.handler || 'Unassigned';
-        c.handler = newEmp.name;
-
-        c.assignmentHistory = c.assignmentHistory || [];
-        c.assignmentHistory.unshift({
-          previousAssignee: prevAssignee,
-          newAssignee: newEmp.name,
-          reassignedBy: p.user.name,
-          date: assignDate,
-          reason: reason,
-          remarks: remarks
-        });
-
-        c.extra = c.extra || [];
-        c.extra.push({
-          t: new Date(),
-          s: c.status,
-          actor: p.user.name,
-          text: `Work item reassigned from ${prevAssignee} to ${newEmp.name} (${reason})`
-        });
-
-        TP.touch();
-        TP.toast(`Work item ${c.id} successfully reassigned to ${newEmp.name}`, 'user');
-        location.hash = `#/p/${p.slug}/queue`;
-      };
-      const btnReassignTop = root.querySelector('#ewi-btn-reassign-top');
-      const btnReassignBottom = root.querySelector('#ewi-btn-reassign-bottom');
-      if (btnReassignTop) btnReassignTop.onclick = handleReassign;
-      if (btnReassignBottom) btnReassignBottom.onclick = handleReassign;
-    };
-
     return { html, after };
   };
 })();

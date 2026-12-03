@@ -168,76 +168,90 @@
       </div>`;
     }).join('');
 
+    const totalCases = (DATA.cases || []).length;
+
     const html = `
-<div class="grid kpis">${kpiHtml}</div>
+<div class="grid kpis" style="margin-bottom:14px">${kpiHtml}</div>
 
 <div class="legal-grid">
-  <section class="card legal-main">
-    <div class="card-h">
-      <div class="grow">
-        <h3 id="legal-table-title">Active Cases</h3>
-        <p id="legal-table-sub">Court matters, litigation stages and advocacy progress</p>
-      </div>
-    </div>
-    <div class="table-wrap">
-      <table class="t legal-table">
-        <thead>
-          <tr>
-            <th>Claim ID</th>
-            <th>Case No.</th>
-            <th>Court</th>
-            <th>Advocate</th>
-            <th>Investigator</th>
-            <th>Next Date</th>
-            <th>Status</th>
-            <th style="text-align:right">Action</th>
-          </tr>
-        </thead>
-        <tbody id="legal-tbody"></tbody>
-      </table>
-    </div>
-  </section>
+  ${TP.ui.accordion({
+    id: 'acc-legal-cases',
+    cls: 'legal-main',
+    title: 'Active Cases',
+    sub: 'Court matters, litigation stages and advocacy progress',
+    icon: 'scale',
+    badge: `<span id="legal-table-cnt" class="chip blue">${totalCases} items</span>`,
+    open: true,
+    body: `
+      <div class="table-wrap" style="margin:0 -16px -14px;width:calc(100% + 32px)">
+        <table class="t legal-table">
+          <thead>
+            <tr>
+              <th>Claim ID</th>
+              <th>Case No.</th>
+              <th>Court</th>
+              <th>Advocate</th>
+              <th>Investigator</th>
+              <th>Next Date</th>
+              <th>Status</th>
+              <th style="text-align:right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="legal-tbody"></tbody>
+        </table>
+      </div>`
+  })}
 
   <div class="legal-side">
-    <section class="card">
-      <div class="card-h">
-        <div class="grow"><h3>Upcoming Hearings</h3></div>
-        <span class="legal-week-cnt">7 this week</span>
-      </div>
-      <div class="hearing-list">
-        ${HEARINGS.map(h => `
-          <a class="hearing-item" href="#/p/${p.slug}/claim/${h.slug}">
-            <span class="h-date">${esc(h.date)}</span>
-            <div class="h-body">
-              <b>${esc(h.id)}</b>
-              <small>${esc(h.desc)}</small>
-            </div>
-            <span class="pill ${h.cls}">${esc(h.badge)}</span>
-          </a>`).join('')}
-      </div>
-    </section>
+    ${TP.ui.accordion({
+      id: 'acc-legal-hearings',
+      title: 'Upcoming Hearings',
+      sub: 'Scheduled tribunal & court appearances',
+      icon: 'calendar',
+      badge: `<span class="legal-week-cnt">${HEARINGS.length} this week</span>`,
+      open: true,
+      body: `
+        <div class="hearing-list">
+          ${HEARINGS.map(h => `
+            <a class="hearing-item" href="#/p/${p.slug}/claim/${h.slug}">
+              <span class="h-date">${esc(h.date)}</span>
+              <div class="h-body">
+                <b>${esc(h.id)}</b>
+                <small>${esc(h.desc)}</small>
+              </div>
+              <span class="pill ${h.cls}">${esc(h.badge)}</span>
+            </a>`).join('')}
+        </div>`
+    })}
 
-    <section class="card">
-      <div class="card-h"><div class="grow"><h3>Quick Actions</h3></div></div>
-      <div class="quick-actions">
-        <button type="button" class="btn primary" id="qa-register">${icon('filePlus', 15)} Register Petition / Summons</button>
-        <button type="button" class="btn" id="qa-opinion">${icon('scale', 15)} Request Legal Opinion</button>
-        <button type="button" class="btn" id="qa-appoint">${icon('users', 15)} Appoint Advocate / Investigator</button>
-      </div>
-    </section>
+    ${TP.ui.accordion({
+      id: 'acc-legal-actions',
+      title: 'Quick Actions',
+      sub: 'Register summons, request opinion or appoint counsel',
+      icon: 'filePlus',
+      open: true,
+      body: `
+        <div class="quick-actions" style="padding:0">
+          <button type="button" class="btn primary" id="qa-register">${icon('filePlus', 15)} Register Petition / Summons</button>
+          <button type="button" class="btn" id="qa-opinion">${icon('scale', 15)} Request Legal Opinion</button>
+          <button type="button" class="btn" id="qa-appoint">${icon('users', 15)} Appoint Advocate / Investigator</button>
+        </div>`
+    })}
   </div>
 </div>`;
 
     const after = (root) => {
       const tbodyEl = root.querySelector('#legal-tbody');
-      const titleEl = root.querySelector('#legal-table-title');
-      const subEl = root.querySelector('#legal-table-sub');
+      const titleEl = root.querySelector('#acc-legal-cases .acc-title');
+      const subEl = root.querySelector('#acc-legal-cases .acc-sub');
+      const cntEl = root.querySelector('#legal-table-cnt');
 
       const renderRows = () => {
         const rows = DATA[activeKey] || [];
         const meta = META[activeKey] || { title: 'Legal Cases', sub: 'Active court matters and proceedings' };
         if (titleEl) titleEl.textContent = `${meta.title} (${rows.length})`;
         if (subEl) subEl.textContent = meta.sub;
+        if (cntEl) cntEl.textContent = `${rows.length} items`;
 
         tbodyEl.innerHTML = rows.map((r, idx) => `
           <tr>

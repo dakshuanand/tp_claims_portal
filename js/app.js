@@ -69,22 +69,20 @@
       title = 'Claim Intimation';
       opts = { sub: 'Intimate and register a new Motor Third Party claim.' };
     }
-    else if (sub === 'work-item' || sub === 'edit-work-item') {
-      const c = TP.byId[parts[3]] || (TP.claims && TP.claims.find(x => x.id === parts[3] || x.slug === parts[3]));
-      page = TP.pages.editWorkItem ? TP.pages.editWorkItem(p, parts[3], q) : { html: '<div class="card" style="padding:24px"><p>Loading work item...</p></div>', after() { } };
-      view = 'work-item';
-      title = c ? ('Edit Work Item – ' + c.id) : 'Edit Work Item';
-      opts = { sub: c ? `${c.claimant} · ${c.loss} · Assigned to ${c.handler || 'Dakshata A A'}` : 'Manage work item assignment, SLA and priority' };
-    }
     else if (sub === 'claim') {
       const c = TP.byId[parts[3]];
       page = TP.pages.claim(p, parts[3], q);
       view = 'claim';
       title = c ? ('Claim ' + c.id) : ('Claim ' + (parts[3] || '').replace('-', '/'));
-      opts = { sub: c ? `${c.claimant} · ${c.type} · ${c.loss} · Reserve ${TP.fmtLakh(c.reserve)}` : 'Claim details and lifecycle actions' };
+      opts = {
+        railHtml: page && page.railHtml ? page.railHtml : ''
+      };
     }
     else { location.hash = '#/p/' + p.slug; return; }
 
+    if (view !== 'claim') {
+      TP._lastNonClaimHash = location.hash || ('#/p/' + p.slug + '/queue');
+    }
     opts.q = q;
     opts.view = view;
     root.innerHTML = TP.shell(p, view, title, page.html, opts);

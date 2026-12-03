@@ -24,7 +24,7 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.4v.2"/>', activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>', checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
     check: '<path d="m5 12 5 5 9-10"/>', file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
-    arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>', arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>', arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>', arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>', arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>', arrowLeft: '<path d="M19 12H5M12 19l-7-7 7-7"/>', helpCircle: '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     download: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2.4.6 4 2.2 4 5.2"/>',
     wallet: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 14h2"/>', refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
@@ -37,7 +37,7 @@
     wrench: '<path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
     star: '<path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.3l1-6.2L3 9.7l6.2-.9z"/>', pin: '<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>', crosshair: '<circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', logout: '<path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M16 8l4 4-4 4M20 12H9"/>', calculator: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
-    filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>', more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>', sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/>',
+    filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>', more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>', moreVertical: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/>',
     car: '<path d="M5 16v-5l2-5h10l2 5v5"/><path d="M3 16h18v3H3zM7 13h.01M17 13h.01"/>', send: '<path d="m4 12 16-8-6 16-3-7z"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', building: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
     hash: '<path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/>', home: '<path d="m3 11 9-8 9 8M5 10v10h14V10"/>',
     eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
@@ -48,7 +48,8 @@
     mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/>',
     square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
     pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
-    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>'
+    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+    fileEdit: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M11.5 18.2 17 12.7a1.4 1.4 0 0 0-2-2L9.5 16.2 8.7 19l2.8-.8z"/>'
   };
   TP.icon = (n, s) => `<svg class="svg" width="${s || 20}" height="${s || 20}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[n] || I.file}</svg>`;
   const icon = TP.icon;
@@ -88,7 +89,7 @@
   TP.openCmd = (html) => { ensureOverlay(); const c = document.getElementById('cmd'); c.innerHTML = html; c.classList.add('on'); document.getElementById('scrim').classList.add('on'); };
   TP.closeAll = () => {
     if (TP._fnolVoiceRecognition) {
-      try { TP._fnolVoiceRecognition.abort(); } catch (e) {}
+      try { TP._fnolVoiceRecognition.abort(); } catch (e) { }
       TP._fnolVoiceRecognition = null;
     }
     TP.closeSubModal();['drawer', 'modal', 'cmd'].forEach(i => { const e = document.getElementById(i); if (e) { e.classList.remove('on'); e.classList.remove('usearch-palette'); } }); const s = document.getElementById('scrim'); if (s) s.classList.remove('on');
@@ -179,4 +180,88 @@
     pts.forEach((p, i) => { g += `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="var(--surface)" stroke="#2563eb" stroke-width="2.4" data-tip="${labels[i]}: ${TP.num(vals[i])} claims"/><text class="ax" x="${p[0]}" y="${H - 12}" text-anchor="middle">${labels[i]}</text>`; });
     return `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
   };
+  /* ---------- ABC-inspired Compact Summary, Accordion & Info Grid Helpers ---------- */
+  TP.ui = {
+    summaryBanner: (cols, opts) => {
+      opts = opts || {};
+      const itemsHtml = cols.map((col, idx) => {
+        const div = idx > 0 ? '<div class="csb-div" aria-hidden="true"></div>' : '';
+        if (col.html) return div + `<div class="csb-col ${col.cls || ''}">${col.html}</div>`;
+        return div + `<div class="csb-col ${col.cls || ''}">
+          ${col.label ? `<span class="csb-lbl">${esc(col.label)}</span>` : ''}
+          <span class="csb-val">${col.raw ? col.value : esc(col.value || '—')}</span>
+          ${col.sub ? `<span class="csb-sub">${col.rawSub ? col.sub : esc(col.sub)}</span>` : ''}
+        </div>`;
+      }).join('');
+      return `<section class="csb ${opts.cls || ''}" ${opts.id ? `id="${esc(opts.id)}"` : ''}>${itemsHtml}</section>`;
+    },
+
+    accordion: ({ id, title, sub, icon: ic, badge, actions, open = true, body, cls = '' }) => {
+      const collapsedCls = open ? '' : ' collapsed';
+      return `
+        <section class="acc-group${collapsedCls} ${cls}" ${id ? `id="${esc(id)}"` : ''}>
+          <div class="acc-head" role="button" tabindex="0" aria-expanded="${open ? 'true' : 'false'}">
+            <div class="acc-icon">${icon(ic || 'layers', 15)}</div>
+            <div class="acc-head-text">
+              <div class="acc-title">${esc(title)}</div>
+              ${sub ? `<div class="acc-sub">${esc(sub)}</div>` : ''}
+            </div>
+            ${badge ? `<div class="acc-meta">${badge}</div>` : ''}
+            ${actions ? `<div class="acc-actions" data-acc-stop="1">${actions}</div>` : ''}
+            <span class="acc-chevron" aria-hidden="true">${icon('chevronDown', 15)}</span>
+          </div>
+          <div class="acc-body">${body || ''}</div>
+        </section>`;
+    },
+
+    subSection: (title, body, actionHtml) => `
+      <div class="sub-sec">
+        <div class="sub-sec-title">
+          <span class="sst-text">${esc(title)}</span>
+          <span class="sst-rule" aria-hidden="true"></span>
+          ${actionHtml ? `<div class="sst-actions">${actionHtml}</div>` : ''}
+        </div>
+        ${body}
+      </div>`,
+
+    infoGrid: (rows, cols) => {
+      const colCls = cols === 5 ? 'info-grid-5' : cols === 3 ? 'info-grid-3' : cols === 2 ? 'info-grid-2' : 'info-grid-4';
+      return `<div class="info-grid ${colCls}">${rows.map(([k, v, span]) => `
+        <div class="info-field"${span ? ` style="grid-column:span ${span}"` : ''}>
+          <span class="info-lbl">${esc(k)}</span>
+          <span class="info-val">${v == null || v === '' ? '<span class="muted">—</span>' : v}</span>
+        </div>`).join('')}</div>`;
+    }
+  };
+
+  /* Global delegated accordion expand/collapse handler */
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-acc-stop], button, a, input, select, textarea, label')) {
+      const head = e.target.closest('.acc-head');
+      if (head && !e.target.closest('[data-acc-stop]')) {
+        // If clicked directly on a non-interactive element or the head itself, continue; if clicked on a nested button/a, ignore
+        if (e.target.closest('button, a, input, select, textarea')) return;
+      } else if (e.target.closest('[data-acc-stop]') || (head && e.target.closest('button, a, input, select, textarea'))) {
+        return;
+      }
+    }
+    const head = e.target.closest('.acc-head');
+    if (!head) return;
+    const grp = head.closest('.acc-group');
+    if (!grp) return;
+    const isCollapsed = grp.classList.toggle('collapsed');
+    head.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const head = e.target.closest && e.target.closest('.acc-head');
+    if (!head || e.target !== head) return;
+    e.preventDefault();
+    const grp = head.closest('.acc-group');
+    if (!grp) return;
+    const isCollapsed = grp.classList.toggle('collapsed');
+    head.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+  });
+
 })();

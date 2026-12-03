@@ -12,6 +12,7 @@
   const today = new Date(); today.setHours(0, 0, 0, 0);
   TP.today = today;
   TP.addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  TP.safePast = (base, n) => { const x = TP.addDays(base || today, n); return x > today ? new Date(today) : x; };
   TP.fmtDate = (d) => d ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
   TP.fmtLakh = (l) => l >= 100 ? '₹' + (l / 100).toFixed(2) + ' Cr' : '₹' + l.toFixed(1) + ' L';
 
@@ -266,26 +267,96 @@
     };
   };
 
-  TP.setStatus = (c, ns, actor, note) => {
-    const st = TP.STATUS[ns]; c.status = ns; c.stage = st.stage;
-    if (c.stage === 'Archive') c.dueIn = null; else if (c.dueIn === null) c.dueIn = 7;
-    c.extra.push({ t: new Date(), s: ns, actor: actor || 'Claims Handler', text: note || 'Status moved to ' + st.label });
-    if (LEGAL.has(ns)) { c.litigated = true; c.hearing = c.hearing || TP.addDays(today, 14); }
+  TP.addAudit = (c, who, action, reason) => {
+    if (!c) return;
+    const when = new Date();
+    const actor = who || 'Claims Handler';
+    const why = reason || action;
+    c.auditLog = c.auditLog || [];
+    c.auditLog.unshift({
+      who: actor,
+      when,
+      action,
+      reason: why,
+      status: c.status
+    });
+    c.extra = c.extra || [];
+    c.extra.push({
+      t: when,
+      s: c.status,
+      actor,
+      text: `${action}${reason ? ' — ' + reason : ''} (${actor} · ${TP.fmtDate(when)})`
+    });
+  };
 
-    // Gating rule: registered -> under_investigation is automatic (referral on registration)
+  TP.setStatus = (c, ns, actor, note, opts) => {
+    opts = opts || {};
+    if (!c || !TP.STATUS[ns]) return { ok: false, reason: 'Invalid claim or target status' };
+
+    // Gating (#110): liability_assessment & quantum_assessment require confirmed investigator appointment
+    if (ns === 'liability_assessment' || ns === 'quantum_assessment') {
+      const invConfirmed = c.investigatorAppointment && c.investigatorAppointment.confirmed;
+      if (!invConfirmed) {
+        return { ok: false, reason: 'Blocked (#110): Investigator appointment not confirmed' };
+      }
+    }
+
+    // Gating (#187, #188, #189): repudiated only reachable after approval
+    if (ns === 'repudiated' && !opts.approved && !(c.denialDetails && c.denialDetails.approved)) {
+      return { ok: false, reason: 'Blocked (#187): Raise denial for Pending Approval before repudiating' };
+    }
+
+    // Gating (#192-#197): closing requires a reason and zero open blockers
+    if (ns === 'closed') {
+      const closeReason = (note || (c.closureData && c.closureData.reason) || opts.reason || '').trim();
+      if (!closeReason) {
+        return { ok: false, reason: 'Blocked (#193): Closure reason is required' };
+      }
+      const chk = TP.closureChecklistStatus(c);
+      if (!chk.canClose) {
+        return { ok: false, reason: 'Blocked (#197): ' + chk.blockers[0] };
+      }
+    }
+
+    // Gating (#198, #200): reopening requires a reason and re-created reserve > 0
+    if (ns === 'reopened') {
+      const reopenReason = (note || (c.reopeningData && c.reopeningData.reopenReason) || opts.reason || '').trim();
+      if (!reopenReason) {
+        return { ok: false, reason: 'Blocked (#198): Reopening reason is required' };
+      }
+      const resAmt = Number(opts.reserve) || Number(c.reserve) || 0;
+      if (resAmt <= 0) {
+        return { ok: false, reason: 'Blocked (#200): Positive reserve must be re-created on reopen' };
+      }
+      c.reserve = resAmt;
+    }
+
+    const st = TP.STATUS[ns];
+    const prevStatus = c.status;
+    c.status = ns;
+    c.stage = st.stage;
+    if (c.stage === 'Archive') c.dueIn = null;
+    else if (c.dueIn === null) c.dueIn = 7;
+
+    const reasonText = note || opts.reason || ('Status changed from ' + TP.STATUS[prevStatus].label + ' to ' + st.label);
+    TP.addAudit(c, actor || 'Claims Handler', 'Status -> ' + st.label, reasonText);
+
+    if (LEGAL.has(ns)) {
+      c.litigated = true;
+      c.hearing = c.hearing || TP.addDays(today, 14);
+    }
+
+    // Gating (#73): registered -> under_investigation happens automatically (referral on registration)
     if (ns === 'registered') {
       const invSt = TP.STATUS.under_investigation;
       c.status = 'under_investigation';
       c.stage = invSt.stage;
       c.inv = true;
-      c.extra.push({
-        t: new Date(),
-        s: 'under_investigation',
-        actor: 'System (Automated)',
-        text: 'Automatic referral to Investigation on registration (#110)'
-      });
+      TP.addAudit(c, 'System (Automated)', 'Status -> ' + invSt.label, 'Automatic referral to Investigation on registration (#73)');
     }
+
     TP.touch();
+    return { ok: true, status: c.status };
   };
 
   /* ----- derived per-claim data (timeline, documents, validation) ----- */
@@ -348,32 +419,32 @@
     const designated = ['R. Narayanan (Nodal Officer)', 'M. Senthil Nathan (Designated Nodal)', 'P. Anbarasan (MACT Officer)'][h % 3];
 
     const baseDocs = [
-      { name: 'FIR / GD copy', status: 'Verified', date: TP.fmtDate(TP.addDays(c.accDate, 1)), action: 'View copy', code: 'fir' },
-      { name: 'IAR (Interim Accident Report)', status: 'Verified', date: TP.fmtDate(TP.addDays(c.accDate, 4)), action: 'View IAR', code: 'iar' },
-      { name: 'DAR with annexures', status: (h % 4 === 0 ? 'Pending' : 'Received'), date: TP.fmtDate(TP.addDays(c.accDate, 14)), action: 'Review DAR', code: 'dar', reviewed: (h % 3 !== 0) },
-      { name: 'Charge sheet / Final report', status: (h % 3 === 0 ? 'Verified' : 'Pending'), date: TP.fmtDate(TP.addDays(c.accDate, 35)), action: 'View Report', code: 'cs' },
-      { name: 'Police panchnama & site memo', status: 'Verified', date: TP.fmtDate(TP.addDays(c.accDate, 2)), action: 'Inspect site memo', code: 'panchnama' },
-      { name: 'Owner & Driver forms (Form III/IV)', status: (h % 2 === 0 ? 'Verified' : 'Pending'), date: TP.fmtDate(TP.addDays(c.accDate, 6)), action: 'Examine forms', code: 'odforms' },
-      { name: 'Motor vehicle inspection report (MVIR)', status: 'Verified', date: TP.fmtDate(TP.addDays(c.accDate, 5)), action: 'Inspect MVIR', code: 'mvir' }
+      { name: 'FIR / GD copy', status: 'Verified', date: TP.fmtDate(TP.safePast(c.accDate, 1)), action: 'View copy', code: 'fir' },
+      { name: 'IAR (Interim Accident Report)', status: 'Verified', date: TP.fmtDate(TP.safePast(c.accDate, 4)), action: 'View IAR', code: 'iar' },
+      { name: 'DAR with annexures', status: (h % 4 === 0 ? 'Pending' : 'Received'), date: TP.fmtDate(TP.safePast(c.accDate, 14)), action: 'Review DAR', code: 'dar', reviewed: (h % 3 !== 0) },
+      { name: 'Charge sheet / Final report', status: (h % 3 === 0 ? 'Verified' : 'Pending'), date: TP.fmtDate(TP.safePast(c.accDate, 35)), action: 'View Report', code: 'cs' },
+      { name: 'Police panchnama & site memo', status: 'Verified', date: TP.fmtDate(TP.safePast(c.accDate, 2)), action: 'Inspect site memo', code: 'panchnama' },
+      { name: 'Owner & Driver forms (Form III/IV)', status: (h % 2 === 0 ? 'Verified' : 'Pending'), date: TP.fmtDate(TP.safePast(c.accDate, 6)), action: 'Examine forms', code: 'odforms' },
+      { name: 'Motor vehicle inspection report (MVIR)', status: 'Verified', date: TP.fmtDate(TP.safePast(c.accDate, 5)), action: 'Inspect MVIR', code: 'mvir' }
     ];
 
     if (c.loss === 'Death') {
       baseDocs.push(
-        { name: 'Post-mortem report', status: 'Verified', date: TP.fmtDate(TP.addDays(c.accDate, 2)), action: 'View PMR', code: 'pmr' },
-        { name: 'Inquest report & death certificate', status: 'Verified', date: TP.fmtDate(TP.addDays(c.accDate, 3)), action: 'View Inquest', code: 'inquest' },
-        { name: 'Legal heir certificate & dependency proof', status: (h % 3 === 0 ? 'Pending' : 'Verified'), date: TP.fmtDate(TP.addDays(c.accDate, 12)), action: 'Verify Heirs', code: 'heir' }
+        { name: 'Post-mortem report', status: 'Verified', date: TP.fmtDate(TP.safePast(c.accDate, 2)), action: 'View PMR', code: 'pmr' },
+        { name: 'Inquest report & death certificate', status: 'Verified', date: TP.fmtDate(TP.safePast(c.accDate, 3)), action: 'View Inquest', code: 'inquest' },
+        { name: 'Legal heir certificate & dependency proof', status: (h % 3 === 0 ? 'Pending' : 'Verified'), date: TP.fmtDate(TP.safePast(c.accDate, 12)), action: 'Verify Heirs', code: 'heir' }
       );
     } else {
       baseDocs.push(
-        { name: 'MLC / Wound certificate', status: 'Verified', date: TP.fmtDate(TP.addDays(c.accDate, 1)), action: 'Review MLC', code: 'mlc' },
-        { name: 'Disability certificate (Medical Board)', status: (c.loss === 'Grievous Injury' ? (h % 2 === 0 ? 'Verified' : 'Pending') : 'N/A'), date: TP.fmtDate(TP.addDays(c.accDate, 28)), action: 'Assess disability', code: 'disab' },
-        { name: 'Hospital discharge summaries & bills', status: 'Received', date: TP.fmtDate(TP.addDays(c.accDate, 10)), action: 'Audit bills', code: 'bills' }
+        { name: 'MLC / Wound certificate', status: 'Verified', date: TP.fmtDate(TP.safePast(c.accDate, 1)), action: 'Review MLC', code: 'mlc' },
+        { name: 'Disability certificate (Medical Board)', status: (c.loss === 'Grievous Injury' ? (h % 2 === 0 ? 'Verified' : 'Pending') : 'N/A'), date: TP.fmtDate(TP.safePast(c.accDate, 28)), action: 'Assess disability', code: 'disab' },
+        { name: 'Hospital discharge summaries & bills', status: 'Received', date: TP.fmtDate(TP.safePast(c.accDate, 10)), action: 'Audit bills', code: 'bills' }
       );
     }
 
     const edarSubs = [
-      { date: TP.fmtDate(TP.addDays(c.accDate, 18)), type: 'Response to DAR Form VI', officer: designated, ref: 'EDAR/TN/2025/' + (10000 + (h % 89999)), link: 'Ack_Receipt.pdf' },
-      { date: TP.fmtDate(TP.addDays(c.accDate, 25)), type: 'Offer / Defence Statement', officer: designated, ref: 'EDAR/TN/2025/' + (10001 + (h % 89999)), link: 'Form_VII_Submission.pdf' }
+      { date: TP.fmtDate(TP.safePast(c.accDate, 18)), type: 'Response to DAR Form VI', officer: designated, ref: 'EDAR/TN/2025/' + (10000 + (h % 89999)), link: 'Ack_Receipt.pdf' },
+      { date: TP.fmtDate(TP.safePast(c.accDate, 25)), type: 'Offer / Defence Statement', officer: designated, ref: 'EDAR/TN/2025/' + (10001 + (h % 89999)), link: 'Form_VII_Submission.pdf' }
     ];
 
     const hasDiff = (h % 5 === 0);
@@ -412,19 +483,19 @@
     ];
 
     const evidenceList = [
-      { type: 'Accident Spot Photo', source: 'Investigator Site Visit', date: TP.fmtDate(TP.addDays(c.accDate, 5)), file: 'Spot_Panorama_01.jpg' },
-      { type: 'CCTV Footage (Junction)', source: 'Traffic Police Smart City Feed', date: TP.fmtDate(TP.addDays(c.accDate, 2)), file: 'CCTV_Camera_14.mp4' },
-      { type: 'Driver Statement Audio & Transcript', source: 'Investigator Recording', date: TP.fmtDate(TP.addDays(c.accDate, 6)), file: 'Driver_Statement_Signed.pdf' },
-      { type: 'Hospital Casualty Entry Copy', source: 'Hospital Record Clerk', date: TP.fmtDate(TP.addDays(c.accDate, 8)), file: 'Casualty_Extract_MLC.pdf' },
-      { type: 'Police GD Extract Copy', source: 'Local Police Station', date: TP.fmtDate(TP.addDays(c.accDate, 3)), file: 'GD_Entry_Copy.pdf' }
+      { type: 'Accident Spot Photo', source: 'Investigator Site Visit', date: TP.fmtDate(TP.safePast(c.accDate, 5)), file: 'Spot_Panorama_01.jpg' },
+      { type: 'CCTV Footage (Junction)', source: 'Traffic Police Smart City Feed', date: TP.fmtDate(TP.safePast(c.accDate, 2)), file: 'CCTV_Camera_14.mp4' },
+      { type: 'Driver Statement Audio & Transcript', source: 'Investigator Recording', date: TP.fmtDate(TP.safePast(c.accDate, 6)), file: 'Driver_Statement_Signed.pdf' },
+      { type: 'Hospital Casualty Entry Copy', source: 'Hospital Record Clerk', date: TP.fmtDate(TP.safePast(c.accDate, 8)), file: 'Casualty_Extract_MLC.pdf' },
+      { type: 'Police GD Extract Copy', source: 'Local Police Station', date: TP.fmtDate(TP.safePast(c.accDate, 3)), file: 'GD_Entry_Copy.pdf' }
     ];
 
     return {
-      referralDate: TP.fmtDate(TP.addDays(c.regDate, 1)),
+      referralDate: TP.fmtDate(TP.safePast(c.regDate, 1)),
       pack: ['Claim Registration Pack', 'Policy & Endorsement Schedule', 'FIR & Spot Panchnama', 'Driver DL & Authorisation', 'Photos & GPS Pin'],
       reasons: ['Statutory DAR Compliance', 'Close Proximity Check', 'Bodily Injury Severity', 'Hit & Run Validation'].slice(0, 1 + (h % 3)),
-      investigator: { name: invName, appointed: TP.fmtDate(TP.addDays(c.regDate, 2)), tat: '14 Days (Statutory)', status: (h % 2 === 0 ? 'Report Submitted' : 'Field Work in Progress') },
-      report: { outcome, rec: recs[h % recs.length], summary: 'Detailed spot inspection conducted, driver and eyewitness statement recorded, casualty register verified.', received: TP.fmtDate(TP.addDays(c.regDate, 12)) },
+      investigator: { name: invName, appointed: TP.fmtDate(TP.safePast(c.regDate, 2)), tat: '14 Days (Statutory)', status: (h % 2 === 0 ? 'Report Submitted' : 'Field Work in Progress') },
+      report: { outcome, rec: recs[h % recs.length], summary: 'Detailed spot inspection conducted, driver and eyewitness statement recorded, casualty register verified.', received: TP.fmtDate(TP.safePast(c.regDate, 12)) },
       cost: { fee: 4500, expense: 1200, total: 5700 },
       evidence: evidenceList,
       fraudRules
@@ -475,7 +546,7 @@
       injury: { medExp, lossEarn, painSuff, attendant, futureTreat, disabAmt, total: injuryTotal },
       tppd: { assessed: assessedTppd, limit: tppdLimit, total: tppdTotal },
       recommendation: { min: minOffer, max: maxOffer, rec: recOffer },
-      surveyor: { name: 'S. Ramachandran (SLA No. 44102)', appointed: TP.fmtDate(TP.addDays(c.accDate, 3)), status: 'Survey Complete', assessed: assessedTppd },
+      surveyor: { name: 'S. Ramachandran (SLA No. 44102)', appointed: TP.fmtDate(TP.safePast(c.accDate, 3)), status: 'Survey Complete', assessed: assessedTppd },
       interInsurer: { insurer: 'United India Insurance Co. Ltd', claimRef: 'UIIC/TPPD/2025/9011', claimed: 65000, status: 'Acknowledgement Received' }
     };
   };
@@ -484,18 +555,18 @@
   TP.commsOf = (c) => {
     const h = hash(c.id);
     const letters = [
-      { type: 'Statutory Intimation Acknowledgement', sent: TP.fmtDate(TP.addDays(c.regDate, 1)), to: c.claimant, status: 'Delivered (Speed Post / SMS)' },
-      { type: 'Detailed Requirement Letter', sent: TP.fmtDate(TP.addDays(c.regDate, 5)), to: c.claimant, status: 'Delivered (Registered Post AD)' },
-      { type: 'Pre-litigation Settlement Offer', sent: TP.fmtDate(TP.addDays(c.regDate, 18)), to: 'Adv. on record for claimant', status: (h % 2 === 0 ? 'Accepted' : 'Under Consideration') },
-      { type: 'Bank Penny-Drop & Payment Advice', sent: TP.fmtDate(TP.addDays(c.regDate, 24)), to: c.claimant, status: 'Sent via Email & SMS' }
+      { type: 'Statutory Intimation Acknowledgement', sent: TP.fmtDate(TP.safePast(c.regDate, 1)), to: c.claimant, status: 'Delivered (Speed Post / SMS)' },
+      { type: 'Detailed Requirement Letter', sent: TP.fmtDate(TP.safePast(c.regDate, 5)), to: c.claimant, status: 'Delivered (Registered Post AD)' },
+      { type: 'Pre-litigation Settlement Offer', sent: TP.fmtDate(TP.safePast(c.regDate, 18)), to: 'Adv. on record for claimant', status: (h % 2 === 0 ? 'Accepted' : 'Under Consideration') },
+      { type: 'Bank Penny-Drop & Payment Advice', sent: TP.fmtDate(TP.safePast(c.regDate, 24)), to: c.claimant, status: 'Sent via Email & SMS' }
     ];
 
     const log = [
-      { date: TP.fmtDate(TP.addDays(c.regDate, 1)), channel: 'SMS & Email', dir: 'Outbound', party: 'Claimant', summary: 'Intimation reference IN2025 dispatched with portal tracking link.' },
-      { date: TP.fmtDate(TP.addDays(c.regDate, 4)), channel: 'WhatsApp', dir: 'Inbound', party: 'Advocate', summary: 'Received scanned copy of FIR and spot panchnama.' },
-      { date: TP.fmtDate(TP.addDays(c.regDate, 8)), channel: 'Telephone', dir: 'Outbound', party: 'Investigator', summary: 'Follow-up regarding casualty register verification status at District Hospital.' },
-      { date: TP.fmtDate(TP.addDays(c.regDate, 14)), channel: 'Speed Post', dir: 'Outbound', party: 'Insured Owner', summary: 'Notice under Section 133 MV Act to produce driver licence and permit.' },
-      { date: TP.fmtDate(TP.addDays(c.regDate, 20)), channel: 'Portal Feed', dir: 'Inbound', party: 'eCourts System', summary: 'Hearing notice synced for next MACT session.' }
+      { date: TP.fmtDate(TP.safePast(c.regDate, 1)), channel: 'SMS & Email', dir: 'Outbound', party: 'Claimant', summary: 'Intimation reference IN2025 dispatched with portal tracking link.' },
+      { date: TP.fmtDate(TP.safePast(c.regDate, 4)), channel: 'WhatsApp', dir: 'Inbound', party: 'Advocate', summary: 'Received scanned copy of FIR and spot panchnama.' },
+      { date: TP.fmtDate(TP.safePast(c.regDate, 8)), channel: 'Telephone', dir: 'Outbound', party: 'Investigator', summary: 'Follow-up regarding casualty register verification status at District Hospital.' },
+      { date: TP.fmtDate(TP.safePast(c.regDate, 14)), channel: 'Speed Post', dir: 'Outbound', party: 'Insured Owner', summary: 'Notice under Section 133 MV Act to produce driver licence and permit.' },
+      { date: TP.fmtDate(TP.safePast(c.regDate, 20)), channel: 'Portal Feed', dir: 'Inbound', party: 'eCourts System', summary: 'Hearing notice synced for next MACT session.' }
     ];
 
     const grievances = (h % 4 === 0) ? [
@@ -627,8 +698,8 @@
   TP.legalExtrasOf = (c) => {
     const h = hash(c.id);
     const preLit = {
-      darDate: TP.fmtDate(TP.addDays(c.accDate, 14)),
-      dueDate: TP.fmtDate(TP.addDays(c.accDate, 44)), // 30 days statutory
+      darDate: TP.fmtDate(TP.safePast(c.accDate, 14)),
+      dueDate: 'Scheduled: ' + TP.fmtDate(TP.addDays(c.accDate, 44)), // 30 days statutory
       amount: +(c.reserve * 0.88).toFixed(2),
       response: (h % 3 === 0 ? 'Accepted' : h % 3 === 1 ? 'Rejected' : 'Pending')
     };
@@ -640,9 +711,9 @@
     };
 
     const consentAward = {
-      date: TP.fmtDate(TP.addDays(today, -15)),
+      date: TP.fmtDate(TP.safePast(today, -15)),
       amount: +(c.reserve * 0.92).toFixed(2),
-      dueDate: TP.fmtDate(TP.addDays(today, 15))
+      dueDate: 'Scheduled: ' + TP.fmtDate(TP.addDays(today, 15))
     };
 
     const interim = {
@@ -653,13 +724,13 @@
     };
 
     const finalAward = {
-      date: TP.fmtDate(TP.addDays(today, -20)),
+      date: TP.fmtDate(TP.safePast(today, -20)),
       amount: +(c.reserve * 1.02).toFixed(2),
       heads: 'Pecuniary: ₹' + (c.reserve * 0.8).toFixed(1) + 'L | Non-pecuniary: ₹' + (c.reserve * 0.22).toFixed(1) + 'L',
       interest: '7.5% from petition date',
       apportionment: '100% Insurer liability',
       payAndRecover: (h % 4 === 0 ? 'Yes – Pay & Recover from Owner permitted' : 'No – Absolute Insurer liability'),
-      complianceDate: TP.fmtDate(TP.addDays(today, 10))
+      complianceDate: 'Scheduled: ' + TP.fmtDate(TP.addDays(today, 10))
     };
 
     const employeeComp = {
@@ -1060,18 +1131,18 @@
         statutoryLimit: 750000,
         assessmentDetails: 'Independent surveyor assessed loss at ₹54,200 after applying statutory depreciation on rubber/plastic parts (30%) and deduction for salvage value (₹2,500). Within ₹7.5 Lakhs statutory limit.',
         settlementStatus: 'Settlement Offer Communicated',
-        settlementDate: TP.fmtDate(TP.addDays(c.accDate, 28)),
+        settlementDate: TP.fmtDate(safePast(c.accDate, 28)),
         supportingDocs: [
-          { name: 'OD_Survey_Report_Certified_UIIC.pdf', size: '2.4 MB', date: TP.fmtDate(TP.addDays(c.accDate, 5)) },
-          { name: 'Authorised_Service_Center_Final_Bill.pdf', size: '1.8 MB', date: TP.fmtDate(TP.addDays(c.accDate, 12)) },
-          { name: 'Salvage_Disposal_Handover_Note.pdf', size: '640 KB', date: TP.fmtDate(TP.addDays(c.accDate, 15)) },
-          { name: 'Subrogation_Discharge_Form.pdf', size: '1.1 MB', date: TP.fmtDate(TP.addDays(c.accDate, 20)) }
+          { name: 'OD_Survey_Report_Certified_UIIC.pdf', size: '2.4 MB', date: TP.fmtDate(safePast(c.accDate, 5)) },
+          { name: 'Authorised_Service_Center_Final_Bill.pdf', size: '1.8 MB', date: TP.fmtDate(safePast(c.accDate, 12)) },
+          { name: 'Salvage_Disposal_Handover_Note.pdf', size: '640 KB', date: TP.fmtDate(safePast(c.accDate, 15)) },
+          { name: 'Subrogation_Discharge_Form.pdf', size: '1.1 MB', date: TP.fmtDate(safePast(c.accDate, 20)) }
         ],
         statusHistory: [
-          { date: TP.fmtDate(TP.addDays(c.accDate, 16)), status: 'Demand Received', actor: 'United India Insurance', remarks: 'Inter-insurer recovery demand notice received with OD settlement claim pack.' },
-          { date: TP.fmtDate(TP.addDays(c.accDate, 20)), status: 'Surveyor Appointed', actor: 'Dakshata A A', remarks: 'Referred to panel surveyor S. Ramachandran for independent bill and damage audit.' },
-          { date: TP.fmtDate(TP.addDays(c.accDate, 24)), status: 'Assessment in Review', actor: 'Dakshata A A', remarks: 'Surveyor submitted report assessing admissible loss at ₹54,200.' },
-          { date: TP.fmtDate(TP.addDays(c.accDate, 28)), status: 'Settlement Offer Communicated', actor: 'Dakshata A A', remarks: 'Formal counter-offer letter dispatched to United India Insurance for ₹54,200 in full settlement.' }
+          { date: TP.fmtDate(safePast(c.accDate, 16)), status: 'Demand Received', actor: 'United India Insurance', remarks: 'Inter-insurer recovery demand notice received with OD settlement claim pack.' },
+          { date: TP.fmtDate(safePast(c.accDate, 20)), status: 'Surveyor Appointed', actor: 'Dakshata A A', remarks: 'Referred to panel surveyor S. Ramachandran for independent bill and damage audit.' },
+          { date: TP.fmtDate(safePast(c.accDate, 24)), status: 'Assessment in Review', actor: 'Dakshata A A', remarks: 'Surveyor submitted report assessing admissible loss at ₹54,200.' },
+          { date: TP.fmtDate(safePast(c.accDate, 28)), status: 'Settlement Offer Communicated', actor: 'Dakshata A A', remarks: 'Formal counter-offer letter dispatched to United India Insurance for ₹54,200 in full settlement.' }
         ]
       };
     }
@@ -1081,13 +1152,13 @@
       c.preLitigationOffer = {
         darRef: c.darReview ? c.darReview.ref : ('DAR/TN/CHE/' + (1000 + (h % 8999)) + '/2025'),
         offerAmount: +(c.reserve * 0.85).toFixed(2),
-        offerDate: TP.fmtDate(TP.addDays(c.regDate, 20)),
+        offerDate: TP.fmtDate(safePast(c.regDate, 20)),
         designatedOfficer: (c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan') + ' (Nodal Officer)',
         submissionRef: 'SUB/MACT/2026/' + (10000 + (h % 80000)),
-        submissionDate: TP.fmtDate(TP.addDays(c.regDate, 22)),
+        submissionDate: TP.fmtDate(safePast(c.regDate, 22)),
         claimantResponse: (h % 3 === 0) ? 'Accepted' : (h % 3 === 1) ? 'Pending' : 'Rejected',
         history: [
-          { date: TP.fmtDate(TP.addDays(c.regDate, 22)), amount: +(c.reserve * 0.85).toFixed(2) + ' L', subRef: 'SUB/MACT/2026/' + (10000 + (h % 80000)), response: (h % 3 === 0) ? 'Accepted' : (h % 3 === 1) ? 'Pending' : 'Rejected', officer: 'R. Narayanan' }
+          { date: TP.fmtDate(safePast(c.regDate, 22)), amount: +(c.reserve * 0.85).toFixed(2) + ' L', subRef: 'SUB/MACT/2026/' + (10000 + (h % 80000)), response: (h % 3 === 0) ? 'Accepted' : (h % 3 === 1) ? 'Pending' : 'Rejected', officer: 'R. Narayanan' }
         ]
       };
     }
@@ -1108,9 +1179,9 @@
         currentRoute: c.fastDarSettlement.eligible ? 'FastDAR Settlement Route' : 'Normal MACT Contest Route',
         previousRoute: 'DAR Initial Intake',
         conversionReason: c.fastDarSettlement.eligible ? 'IO filed uncontested DAR; parties opted for 30-day statutory settlement window.' : 'Disputed liability and contested salary certificate; converted to regular trial.',
-        conversionDate: TP.fmtDate(TP.addDays(c.regDate, 16)),
+        conversionDate: TP.fmtDate(safePast(c.regDate, 16)),
         history: [
-          { date: TP.fmtDate(TP.addDays(c.regDate, 16)), fromRoute: 'DAR Initial Intake', toRoute: c.fastDarSettlement.eligible ? 'FastDAR Settlement Route' : 'Normal MACT Contest Route', reason: 'Automatic statutory eligibility triage on Form VII DAR verification', actor: 'System / Dakshata A A' }
+          { date: TP.fmtDate(safePast(c.regDate, 16)), fromRoute: 'DAR Initial Intake', toRoute: c.fastDarSettlement.eligible ? 'FastDAR Settlement Route' : 'Normal MACT Contest Route', reason: 'Automatic statutory eligibility triage on Form VII DAR verification', actor: 'System / Dakshata A A' }
         ]
       };
     }
@@ -1118,13 +1189,13 @@
     if (!c.interimCompensation) {
       c.interimCompensation = {
         orderRef: 'MACT/INT/' + (100 + (h % 899)) + '/2025',
-        orderDate: TP.fmtDate(TP.addDays(c.regDate, 35)),
+        orderDate: TP.fmtDate(safePast(c.regDate, 35)),
         amount: c.loss === 'Death' ? 500000 : 50000,
-        dueDate: TP.fmtDate(TP.addDays(c.regDate, 65)),
+        dueDate: 'Scheduled: ' + TP.fmtDate(TP.addDays(c.regDate, 65)),
         paymentStatus: (h % 2 === 0) ? 'Paid' : 'Pending Deposit',
         paymentProof: 'Challan_Interim_Deposit_MACT_' + (100 + (h % 899)) + '.pdf',
         history: [
-          { date: TP.fmtDate(TP.addDays(c.regDate, 35)), orderRef: 'MACT/INT/' + (100 + (h % 899)) + '/2025', amount: c.loss === 'Death' ? '₹ 5,00,000 (s.164)' : '₹ 50,000 (s.140)', status: (h % 2 === 0) ? 'Paid' : 'Pending Deposit', challan: 'SBI_Challan_29104.pdf' }
+          { date: TP.fmtDate(safePast(c.regDate, 35)), orderRef: 'MACT/INT/' + (100 + (h % 899)) + '/2025', amount: c.loss === 'Death' ? '₹ 5,00,000 (s.164)' : '₹ 50,000 (s.140)', status: (h % 2 === 0) ? 'Paid' : 'Pending Deposit', challan: 'SBI_Challan_29104.pdf' }
         ]
       };
     }
@@ -1142,8 +1213,8 @@
         totalAdjusted: totalAdj,
         remainingPayable: rem,
         history: [
-          { date: TP.fmtDate(TP.addDays(c.regDate, 40)), type: 'Interim No-Fault Payment (s.140)', amount: '₹ 0.50 L', ref: 'INT-PAY-4012' },
-          { date: TP.fmtDate(TP.addDays(c.regDate, 55)), type: 'Court Pre-Deposit (High Court Stay Condition)', amount: '₹ ' + dep.toFixed(2) + ' L', ref: 'COURT-DEP-9812' }
+          { date: TP.fmtDate(safePast(c.regDate, 40)), type: 'Interim No-Fault Payment (s.140)', amount: '₹ 0.50 L', ref: 'INT-PAY-4012' },
+          { date: TP.fmtDate(safePast(c.regDate, 55)), type: 'Court Pre-Deposit (High Court Stay Condition)', amount: '₹ ' + dep.toFixed(2) + ' L', ref: 'COURT-DEP-9812' }
         ]
       };
     }
@@ -1160,9 +1231,9 @@
         approvedAmt: 38500,
         policyLimitValid: true,
         claimantConsent: true,
-        consentDate: TP.fmtDate(TP.addDays(c.regDate, 18)),
+        consentDate: TP.fmtDate(safePast(c.regDate, 18)),
         voucherUploaded: true,
-        signedDate: TP.fmtDate(TP.addDays(c.regDate, 22)),
+        signedDate: TP.fmtDate(safePast(c.regDate, 22)),
         docStatus: 'Verified & Executed',
         voucherDoc: 'TPPD_Discharge_Voucher_Signed.pdf'
       };
@@ -1178,12 +1249,12 @@
         revisedAward: rev,
         additionalAward: addl,
         appealRef: 'CMA ' + (420 + (h % 500)) + '/2025 High Court of Madras',
-        appealDate: TP.fmtDate(TP.addDays(c.regDate, 90)),
+        appealDate: TP.fmtDate(safePast(c.regDate, 90)),
         orderDoc: 'HC_Enhanced_Award_Order_' + (420 + (h % 500)) + '.pdf',
         paymentStatus: 'Pending Supplementary Deposit',
         history: [
-          { date: TP.fmtDate(TP.addDays(c.regDate, 70)), forum: 'MACT Principal Tribunal', award: '₹ ' + orig.toFixed(2) + ' L', status: 'Award Pronounced', orderRef: 'MCOP/' + (200 + (h % 600)) },
-          { date: TP.fmtDate(TP.addDays(c.regDate, 90)), forum: 'High Court of Madras (CMA)', award: '₹ ' + rev.toFixed(2) + ' L (Enhanced by +₹ ' + addl.toFixed(2) + ' L)', status: 'Appeal Judgment', orderRef: 'CMA/' + (420 + (h % 500)) }
+          { date: TP.fmtDate(safePast(c.regDate, 70)), forum: 'MACT Principal Tribunal', award: '₹ ' + orig.toFixed(2) + ' L', status: 'Award Pronounced', orderRef: 'MCOP/' + (200 + (h % 600)) },
+          { date: TP.fmtDate(safePast(c.regDate, 90)), forum: 'High Court of Madras (CMA)', award: '₹ ' + rev.toFixed(2) + ' L (Enhanced by +₹ ' + addl.toFixed(2) + ' L)', status: 'Appeal Judgment', orderRef: 'CMA/' + (420 + (h % 500)) }
         ]
       };
     }
@@ -1237,7 +1308,7 @@
         {
           id: 'DISC-01',
           docType: 'Discharge Voucher',
-          signedDate: TP.fmtDate(TP.addDays(c.regDate, 30)),
+          signedDate: TP.fmtDate(safePast(c.regDate, 30)),
           amount: '₹ ' + +(c.reserve * 0.90).toFixed(2) + ' L',
           docName: 'Full_Discharge_Voucher_' + c.id + '.pdf',
           verificationStatus: 'Verified',
@@ -1246,7 +1317,7 @@
         {
           id: 'DISC-02',
           docType: 'Satisfaction Memo / Court Full Release',
-          signedDate: TP.fmtDate(TP.addDays(c.regDate, 35)),
+          signedDate: TP.fmtDate(safePast(c.regDate, 35)),
           amount: '₹ ' + +(c.reserve * 0.90).toFixed(2) + ' L',
           docName: 'Satisfaction_Memo_MACT_Certified.pdf',
           verificationStatus: 'Verified',
@@ -1262,10 +1333,10 @@
         clause: 'Section II - Third Party Liability Exclusion Clause 3(b) & General Exceptions',
         evidence: 'Investigator physical crash reconstruction report and police station GD extract verifying non-involvement.',
         remarks: 'Claim repudiation grounds established based on material misrepresentation and non-existence of valid insurance contract at time of accident.',
-        requestDate: TP.fmtDate(TP.addDays(c.regDate, 14)),
+        requestDate: TP.fmtDate(safePast(c.regDate, 14)),
         approvalStatus: 'Pending Legal Head Review',
         denialHistory: [
-          { date: TP.fmtDate(TP.addDays(c.regDate, 14)), reason: 'Vehicle Not Involved', actor: 'Dakshata A A', status: 'Submitted for Approval' }
+          { date: TP.fmtDate(safePast(c.regDate, 14)), reason: 'Vehicle Not Involved', actor: 'Dakshata A A', status: 'Submitted for Approval' }
         ]
       };
     }
