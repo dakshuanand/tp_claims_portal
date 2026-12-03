@@ -578,13 +578,8 @@
               ${isOverdueRow ? '<span class="wq-overdue-tag">Overdue</span>' : ''}
             </td>
             <td>
-              <div class="who-c">
-                <div class="mini-av" style="--c:${TP.PRIORITY[c.priority]}">${TP.initials(c.claimant)}</div>
-                <div>
-                  <div style="font-weight:600;color:var(--text)">${esc(c.claimant)}</div>
-                  <span class="sub">${c.age ? `${c.age}y` : '—'}${c.gender ? ` · ${esc(c.gender)}` : ''}</span>
-                </div>
-              </div>
+              <div style="font-weight:600;color:var(--text)">${esc(c.claimant)}</div>
+              <span class="sub">${c.age ? `${c.age}y` : '—'}${c.gender ? ` · ${esc(c.gender)}` : ''}</span>
             </td>
             <td>
               ${lossBadge(c)}
