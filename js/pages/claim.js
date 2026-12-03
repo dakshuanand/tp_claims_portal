@@ -115,6 +115,12 @@
     let viewingStepIdx = activeStepIdx;
     let infoExpanded = false;
     let tab = (q && ['step', 'documents', 'financial', 'communication'].includes(q.t)) ? q.t : 'step';
+    let actPanelOpen = true;
+    let actPanelTab = 'remarks';
+    let docsPanelOpen = false;
+    let selectedDocCat = 'All';
+    let selectedDocId = ((c.allDocuments || [])[0] || {}).id || '';
+    let docZoom = 100;
 
     const futureDateLabel = (rawDateStr) => {
       if (!rawDateStr || rawDateStr === '—') return '—';
@@ -129,9 +135,10 @@
     const getActivityCount = () => {
       const notesLen = (c.internalNotes || []).length;
       const tlLen = TP.timelineOf(c).length + (c.auditLog || []).length;
-      const chkLen = val.length;
-      return notesLen + tlLen + chkLen;
+      return notesLen + tlLen;
     };
+
+    const ro = can ? '' : `disabled title="Read-only: Owned by ${esc(TP.statusOwner(c.status))}"`;
 
     /* ----------------------------------------------------------
        Checklist UI Builder (Section F)
@@ -185,18 +192,19 @@
       const cls = ovEx.classification;
       const evt = ovEx.event;
       const ai = ovEx.aiSupport;
+      const heirsTxt = (c.legalHeirs && c.legalHeirs.length) ? c.legalHeirs.map(h => h.name + ' (' + h.rel + ')').join(', ') : 'Not captured';
       const injuryTxt = c.loss === 'TP Property Damage'
-        ? (parEx.tppd.property || 'Third-party vehicle / property') + ' · ' + (parEx.tppd.claimedAmount || ('Assessed ₹' + (c.tppdDirectSettlement?.assessedAmt || 38500).toLocaleString('en-IN')))
-        : `${parEx.injury.nature}${parEx.injury.hospital ? ' · ' + parEx.injury.hospital : ''}${parEx.injury.disabilityClaimed ? ' · ' + parEx.injury.disabilityClaimed : ''}`;
+        ? (parEx.tppd.property || 'Not captured') + ' · ' + (parEx.tppd.claimedAmount || 'Not captured')
+        : `${parEx.injury.nature} · Hospital: ${c.hospital || parEx.injury.hospital || 'Not captured'}${parEx.injury.disabilityClaimed ? ' · ' + parEx.injury.disabilityClaimed : ''}`;
 
       return `
         <div class="c360-info-panel" id="claim-info-panel" style="display:${infoExpanded ? 'block' : 'none'}">
           <div class="c360-info-grid">
             <div class="c360-info-card">
               <h5>Policy Details (#17, #20)</h5>
-              <div class="c360-kv"><span>Policy No.</span><span class="mono">${esc(c.policy)}</span></div>
-              <div class="c360-kv"><span>Cover Type</span><span>${esc(pol.coverType)}</span></div>
-              <div class="c360-kv"><span>Policy Period</span><span>${esc(pol.period)}</span></div>
+              <div class="c360-kv"><span>Policy No.</span><span class="mono">${esc(c.policy || 'Not captured (NBNR)')}</span></div>
+              <div class="c360-kv"><span>Cover Type</span><span>${esc(c.status === 'nbnr' ? 'Pending verification' : pol.coverType)}</span></div>
+              <div class="c360-kv"><span>Policy Period</span><span>${esc(c.status === 'nbnr' ? 'Pending verification' : pol.period)}</span></div>
               <div class="c360-kv"><span>Premium / 64VB</span><span>${esc(c.status === 'nbnr' ? 'Pending / No 64VB Confirmation' : pol.premiumStatus)}</span></div>
               <div class="c360-kv"><span>TPPD Limit</span><span>${esc(pol.tppdLimit)}</span></div>
               <div class="c360-kv"><span>Endorsements</span><span>${esc(pol.endorsements)}</span></div>
@@ -205,34 +213,34 @@
 
             <div class="c360-info-card">
               <h5>Vehicle (#21) &amp; Accident</h5>
-              <div class="c360-kv"><span>Insured Vehicle</span><span class="mono">${esc(c.vehicle)}</span></div>
-              <div class="c360-kv"><span>Chassis / Engine</span><span class="mono">${esc(c.chassisNo || '—')} / ${esc(c.engineNo || '—')}</span></div>
+              <div class="c360-kv"><span>Insured Vehicle</span><span class="mono">${esc(c.vehicle || 'Not captured')}</span></div>
+              <div class="c360-kv"><span>Chassis / Engine</span><span class="mono">${esc(c.chassisNo || 'Not captured')} / ${esc(c.engineNo || 'Not captured')}</span></div>
               <div class="c360-kv"><span>Accident Date</span><span>${TP.fmtDate(c.accDate)}</span></div>
+              <div class="c360-kv"><span>${c.regDate ? 'Registration Date' : 'Intimation Date'}</span><span>${TP.fmtDate(c.regDate || c.initDate || c.accDate)}</span></div>
               <div class="c360-kv"><span>Place &amp; State</span><span>${esc(c.city)}, ${esc(c.st)}</span></div>
-              <div class="c360-kv"><span>Police Station</span><span>${esc(c.ps)}</span></div>
-              <div class="c360-kv"><span>FIR Reference</span><span class="mono">${esc(c.firNo)}</span></div>
-              <div class="c360-kv"><span>DAR Compliance</span><span>${esc(c.darReview ? c.darReview.status : ((acc.policeDocs.find(x => x.code === 'dar') || {}).status || 'Pending'))}</span></div>
+              <div class="c360-kv"><span>Police Station / FIR</span><span>${esc(c.ps || 'Not captured')} · <span class="mono">${esc(c.firNo || 'Not captured')}</span></span></div>
+              <div class="c360-kv"><span>DAR Compliance</span><span>${esc(c.darReview ? c.darReview.reviewStatus : 'Pending')}</span></div>
             </div>
 
             <div class="c360-info-card">
               <h5>Insured, Driver &amp; Victim</h5>
-              <div class="c360-kv"><span>Insured Owner</span><span>${esc(c.insured)}</span></div>
-              <div class="c360-kv"><span>Driver / DL Status</span><span>${esc(c.driver || 'Pending confirmation')} · ${esc(c.driverDl || 'Check pending')}</span></div>
-              <div class="c360-kv"><span>Victim / Claimant</span><span>${esc(c.claimant)} (${c.age}y, ${esc(c.gender)})</span></div>
-              <div class="c360-kv"><span>Contact</span><span class="mono">${esc(c.mobileNo || '—')}</span></div>
-              <div class="c360-kv"><span>${c.loss === 'TP Property Damage' ? 'TPPD Summary' : 'Injury Summary'}</span><span>${esc(injuryTxt)}</span></div>
-              <div class="c360-kv"><span>Handler</span><span>${esc(c.handler || p.user.name)}</span></div>
-              <div class="c360-kv"><span>Designated Officer (#71)</span><span>${esc(c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan')}</span></div>
+              <div class="c360-kv"><span>Insured Owner</span><span>${esc(c.insured || 'Not captured')}</span></div>
+              <div class="c360-kv"><span>Driver / DL No.</span><span>${esc(c.driver || 'Not captured')} · DL: ${esc(c.driverDl || 'Not captured')}</span></div>
+              <div class="c360-kv"><span>Driver Relationship</span><span>${esc(c.driverRelationship || 'Not captured')}</span></div>
+              <div class="c360-kv"><span>Victim / Claimant</span><span>${esc(c.claimant)}${c.age ? ` (${c.age}y, ${esc(c.gender)})` : ''}</span></div>
+              <div class="c360-kv"><span>Occupation / Income</span><span>${esc(c.occupation || 'Not captured')} · ${c.monthlyIncome ? '₹' + TP.num(c.monthlyIncome) + '/m' : 'Not captured'}</span></div>
+              <div class="c360-kv"><span>${c.loss === 'Death' ? 'Legal Heirs' : (c.loss === 'TP Property Damage' ? 'TPPD Summary' : 'Hospital & Injury')}</span><span>${esc(c.loss === 'Death' ? heirsTxt : injuryTxt)}</span></div>
+              <div class="c360-kv"><span>Handler / Nodal Officer (#71)</span><span>${esc(c.handler || p.user.name)} / ${esc(c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan')}</span></div>
             </div>
 
             <div class="c360-info-card">
               <h5>Classification &amp; Links (#29–#31, #34)</h5>
               <div class="c360-kv"><span>Claim Category</span><span>${esc(cls.category)}</span></div>
               <div class="c360-kv"><span>EC Act 1923 Flag</span><span>${esc(cls.ecAct)}</span></div>
-              <div class="c360-kv"><span>Value Band (#34)</span><span>${esc(cls.valueBand)}</span></div>
+              <div class="c360-kv"><span>Value Band (#34)</span><span>${esc(TP.fmtReserve(c) === 'Not set' ? 'Pending registration' : cls.valueBand)}</span></div>
               <div class="c360-kv"><span>Event Ref (#29)</span><span>${esc(evt.eventRef)}</span></div>
               <div class="c360-kv"><span>Linked OD Claim (#31)</span><span>${esc(evt.odClaim.no)} (${esc(evt.odClaim.status)})</span></div>
-              <div class="c360-kv"><span>Tribunal Court</span><span>${esc(c.court || 'MACT Jurisdictional Bench')}</span></div>
+              <div class="c360-kv"><span>MACT Case No. / Court</span><span>${esc(c.caseNo || 'Not captured')} · ${esc(c.court || 'Not applicable')}</span></div>
             </div>
 
             <div class="c360-info-card" style="grid-column:span 2">
@@ -256,190 +264,221 @@
         return renderNotStarted(STEPS_5[stepIdx].title, isEarlyLocked && stepIdx > 0);
       }
 
-      // Step 1: Intake & Validation
+      // Step 1: Intake & Validation (#1-#3, #9-#10, #17-#27, #33-#34)
       if (stepIdx === 0) {
-        const policyValidOk = c.status !== 'nbnr' && val.filter(v => v.status !== 'Pass').length === 0;
+        const isIntOrNbnr = ['intimated', 'nbnr'].includes(c.status);
+        const passCnt = val.filter(v => v.res === 'pass').length;
+        const policyValidOk = !isIntOrNbnr && c.status !== 'policy_validation' && passCnt === val.length;
+        const occInc = `${c.occupation || 'Not captured'} · Income: ${c.monthlyIncome ? '₹' + TP.num(c.monthlyIncome) + '/m' : 'Not captured'}`;
         const rows = [
           {
-            title: 'FNOL & Claimant Intimation Recorded',
-            detail: `${c.type} (${c.loss}) intimated on ${TP.fmtDate(c.regDate)} · Claimant: ${c.claimant}`,
+            title: 'FNOL Source, Loss Particulars & Categorisation (#1–#3, #9, #10, #33, #34)',
+            detail: `${c.type} (${c.loss}) · Value Band: ${TP.fmtReserve(c) === 'Not set' ? 'Pending registration' : ovEx.classification.valueBand} · Intimated: ${TP.fmtDate(c.initDate || c.accDate)} · Occ/Income: ${occInc}`,
             done: true,
-            actionHtml: `<button type="button" class="btn sm" id="btn-edit-victim">${icon('edit', 12)} Edit Victim</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-edit-victim" ${ro}>${icon('edit', 12)} Edit Victim</button>`
           },
           {
-            title: 'Policy Coverage & 64VB Premium Verification',
-            detail: c.status === 'nbnr'
-              ? `Policy ${c.policy} flagged NBNR — benefit & 64VB confirmation required`
-              : `${c.policy} · ${ovEx.policy.premiumStatus} (${val.filter(v => v.status === 'Pass').length}/${val.length} checks passed)`,
+            title: 'Policy Fetch, In-Force 64VB, TP Cover, PA & LL Endorsements (#17–#20)',
+            detail: isIntOrNbnr
+              ? `${c.policy || 'Policy not captured'} — Checks Pending (${val.length} queued)`
+              : `${c.policy || 'Not captured'} · ${ovEx.policy.premiumStatus} · ${ovEx.policy.tppdLimit}`,
             done: policyValidOk,
             ico: c.status === 'nbnr' ? 'alert' : 'clock',
             icoCls: c.status === 'nbnr' ? 'warn' : (policyValidOk ? 'done' : 'pend'),
             actionHtml: `<button type="button" class="btn sm" data-open-activity="checks">${icon('shield', 12)} View Checks</button>`
           },
           {
-            title: 'Insured Driver & Vehicle Particulars Confirmed (#21)',
-            detail: `Vehicle ${c.vehicle} · Driver: ${c.driver || 'Unconfirmed'} · DL: ${c.driverDl || 'Verification pending'}`,
-            done: !!(c.driver && c.driver !== '—'),
-            actionHtml: `<button type="button" class="btn sm" id="btn-edit-driver">${icon('edit', 12)} Edit Driver</button>`
+            title: 'Vehicle, DL, Ownership, Close Proximity, Authorisation, History & Duplicate (#21–#27)',
+            detail: `Vehicle ${c.vehicle || 'Not captured'} · Driver: ${c.driver || 'Not captured'} · DL: ${c.driverDl || 'Not captured'} · Rel: ${c.driverRelationship || 'Not captured'} · ${passCnt}/${val.length} checks passed`,
+            done: !!(c.driver && c.driver !== '—' && c.driverDl) && policyValidOk,
+            actionHtml: `<button type="button" class="btn sm" id="btn-edit-driver" ${ro}>${icon('edit', 12)} Edit Driver</button>`
           },
           {
-            title: 'Accident Location, Police FIR & DAR Mapping',
-            detail: `${c.city}, ${c.st} · ${c.ps} · ${c.firNo} · DAR: ${c.darReview ? c.darReview.ref : ((acc.policeDocs.find(x => x.code === 'dar') || {}).status || 'Pending')}`,
+            title: 'Police Station, FIR & Registration Intake (#33, #34)',
+            detail: `${c.city}, ${c.st} · PS: ${c.ps || 'Not captured'} · FIR: ${c.firNo || 'Not captured'} · ${c.regDate ? 'Registered: ' + TP.fmtDate(c.regDate) : 'Awaiting Registration'}`,
             done: !!(c.firNo && c.firNo !== 'FIR pending'),
-            actionHtml: `<button type="button" class="btn sm" id="btn-edit-acc-fir">${icon('edit', 12)} Update FIR</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-edit-acc-fir" ${ro}>${icon('edit', 12)} Update FIR</button>`
           },
           {
-            title: c.loss === 'TP Property Damage' ? 'TP Property Damage Details Recorded' : 'Victim Injury / MLC & Legal Heir Details',
+            title: c.loss === 'TP Property Damage' ? 'TP Property Damage Details Recorded' : (c.loss === 'Death' ? 'Victim Fatal Record & Legal Heirs' : 'Victim Injury / MLC & Hospital Details'),
             detail: c.loss === 'TP Property Damage'
-              ? `${parEx.tppd.property || 'Third-party vehicle / property'} · Claimed: ${parEx.tppd.claimedAmount || 'Pending estimate'}`
-              : `${parEx.injury.nature} · Hospital: ${parEx.injury.hospital || 'Pending update'}`,
-            done: c.loss === 'TP Property Damage' ? !!parEx.tppd.property : !!parEx.injury.nature,
+              ? `${parEx.tppd.property || 'Not captured'} · Claimed: ${parEx.tppd.claimedAmount || 'Not captured'}`
+              : (c.loss === 'Death'
+                ? `Fatal loss · Legal Heirs: ${(c.legalHeirs && c.legalHeirs.length) ? c.legalHeirs.map(h => h.name + ' (' + h.rel + ')').join(', ') : 'Not captured'}`
+                : `${parEx.injury.nature} · Hospital: ${c.hospital || parEx.injury.hospital || 'Not captured'}`),
+            done: c.loss === 'TP Property Damage' ? !!parEx.tppd.property : (c.loss === 'Death' ? !!(c.legalHeirs && c.legalHeirs.length) : !!(c.hospital || parEx.injury.hospital)),
             actionHtml: c.loss === 'TP Property Damage'
-              ? `<button type="button" class="btn sm" id="btn-edit-tppd-parties">${icon('edit', 12)} Edit TPPD</button>`
-              : `<button type="button" class="btn sm" id="btn-edit-injury">${icon('edit', 12)} Edit Injury</button>`
+              ? `<button type="button" class="btn sm" id="btn-edit-tppd-parties" ${ro}>${icon('edit', 12)} Edit TPPD</button>`
+              : `<button type="button" class="btn sm" id="btn-edit-injury" ${ro}>${icon('edit', 12)} Edit ${c.loss === 'Death' ? 'Heirs' : 'Injury'}</button>`
           }
         ];
-        return renderChecklistSection('1. Intake & Policy Validation', rows);
+        const valGridHtml = `
+          <section class="cl-section">
+            <div class="cl-head">
+              <div class="cl-head-title">Validation Checks (${val.length})</div>
+              <div class="cl-head-meta">${isIntOrNbnr ? 'Pending' : `${passCnt}/${val.length} passed`}</div>
+            </div>
+            <div class="grid g2" style="padding:10px 14px;gap:8px">
+              ${val.map(v => {
+                const lbl = v.res === 'pass' ? 'Pass' : v.res === 'warn' ? 'Warn' : v.res === 'fail' ? 'Fail' : 'Pending';
+                const tone = v.res === 'pass' ? 'green' : v.res === 'warn' ? 'amber' : v.res === 'fail' ? 'red' : 'gray';
+                const icCls = v.res === 'pass' ? 'done' : v.res === 'pending' ? 'pend' : 'warn';
+                return `<div class="cl-row" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px"><div class="cl-left"><span class="cl-ico ${icCls}">${icon(v.res === 'pass' ? 'check' : (v.res === 'pending' ? 'clock' : 'alert'), 11)}</span><div class="cl-main"><div class="cl-title" style="font-size:11.5px">${esc(v.name)}</div><div class="cl-detail">${esc(v.desc)}</div></div></div><span class="chip ${tone}" style="font-size:10px">${lbl}</span></div>`;
+              }).join('')}
+            </div>
+          </section>
+        `;
+        return renderChecklistSection('1. Intake & Policy Validation', rows) + valGridHtml;
       }
 
-      // Step 2: Investigation
+      // Step 2: Investigation (#11, #36-#43, #60-#70, #74-#80, #110, #201-#203)
       if (stepIdx === 1) {
         const invApp = c.investigatorAppointment || {};
         const invConfirmed = !!invApp.confirmed;
         const fraudActive = !!(c.fraudReferral && c.fraudReferral.active);
         const rows = [
           {
-            title: 'Investigator Assignment & Auto-Referral (#73, #110)',
-            detail: `${inv.investigator.name} (${invApp.agency || inv.investigator.appointed}) · Appointment: ${invConfirmed ? 'Confirmed' : 'Pending confirmation'}`,
+            title: 'Investigator Assignment, Appointment & Cost (#74, #77, #110)',
+            detail: `${inv.investigator.name} · Appointment: ${invConfirmed ? 'Confirmed' : 'Pending confirmation'} · Fee/Cost: ₹${TP.num(inv.cost.total)}`,
             done: invConfirmed,
             actionHtml: !invConfirmed
-              ? `<button type="button" class="btn sm primary" id="btn-confirm-investigator-app">${icon('check', 12)} Confirm Appointment</button>`
+              ? `<button type="button" class="btn sm primary" id="btn-confirm-investigator-app" ${ro}>${icon('check', 12)} Confirm Appointment</button>`
               : `<span class="chip green" style="font-size:10.5px">Confirmed</span>`
           },
           {
-            title: 'Spot Visit, Site Panchnama & Casualty Verification',
-            detail: `Accident site ${c.city} · ${inv.report.summary}`,
+            title: 'Accident Spot, Victim, Driver, Other Vehicles & Witnesses (#11, #36–#43)',
+            detail: `${c.city} (${acc.secs}) · Other Veh: ${acc.otherVeh} · Hospital: ${c.hospital || 'Not captured'}`,
+            done: activeStepIdx > 1 || !!c.invReportReceived
+          },
+          {
+            title: 'FIR, IAR, DAR, Charge Sheet, Panchnama, Forms III/IV, MVI & Mismatch Check (#60–#70)',
+            detail: `FIR: ${c.firNo || 'Not captured'} · DAR: ${c.darReview ? c.darReview.reviewStatus : 'Pending'} · Mismatch: ${acc.hasDiff ? 'Discrepancy flagged' : 'Reconciled'}`,
+            done: activeStepIdx > 1 || (!acc.hasDiff && c.darReview && c.darReview.reviewStatus !== 'Pending')
+          },
+          {
+            title: 'Field Report Review & Evidence Repository (#75, #79, #80)',
+            detail: `${inv.report.summary} · ${(c.evidenceList || []).length} evidence items indexed`,
             done: activeStepIdx > 1 || !!c.invReportReceived,
-            actionHtml: `<button type="button" class="btn sm" id="btn-log-inv-finding">${icon('edit', 12)} Record Report</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-log-inv-finding" ${ro}>${icon('edit', 12)} Record Report</button>`
           },
           {
-            title: 'DL Validity, Permit & Charge Sheet Verification',
-            detail: `DL Check: ${c.driverDl ? 'Verified (' + c.driverDl + ')' : 'Pending'} · Chargesheet: ${c.firNo} (${c.ps})`,
-            done: activeStepIdx > 1 || !!c.invDlVerified
-          },
-          {
-            title: 'Fraud & Red-Flag Screening (#203)',
+            title: 'Fraud Flags & Investigation Unit Referral (#201–#203)',
             detail: fraudActive
               ? `Active Referral (${c.fraudReferral.category}) · Ref: ${c.fraudReferral.invRef}`
-              : 'No fraud indicators flagged during initial screening',
+              : `${inv.fraudRules.filter(f => f.triggered).length} indicator(s) screened · No active fraud referral`,
             done: !fraudActive || activeStepIdx > 1,
             ico: fraudActive ? 'alert' : 'check',
             icoCls: fraudActive ? 'warn' : 'done',
-            actionHtml: `<button type="button" class="btn sm" id="btn-open-fraud-referral">${icon('shield', 12)} ${fraudActive ? 'Update Fraud Ref' : 'Refer Fraud'}</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-open-fraud-referral" ${ro}>${icon('shield', 12)} ${fraudActive ? 'Update Fraud Ref' : 'Refer Fraud'}</button>`
           }
         ];
         return renderChecklistSection('2. Field Investigation & Verification', rows);
       }
 
-      // Step 3: Assessment
+      // Step 3: Assessment (#56, #81, #86, #89, #90, #92, #97, #99, #103, #148, #150, #187-#189)
       if (stepIdx === 2) {
         const hasLiabilityDone = ['quantum_assessment', 'pending_approval', 'offer_made'].includes(c.status) || activeStepIdx > 2;
         const hasQuantumDone = ['pending_approval', 'offer_made'].includes(c.status) || activeStepIdx > 2;
         const hasApprovalDone = c.status === 'offer_made' || activeStepIdx > 2;
+        const qDetail = c.loss === 'Death'
+          ? `Death Multiplier Quantum: ₹${(lia.death.total / 100000).toFixed(2)}L (Mult ${lia.death.mult})`
+          : c.loss === 'TP Property Damage'
+            ? `TPPD Survey Assessed (#99, #103): ₹${TP.num(lia.tppd.assessed)} (Limit ₹7.5L) · ${lia.interInsurer.insurer}`
+            : `Injury Quantum: ₹${(lia.injury.total / 100000).toFixed(2)}L`;
         const rows = [
           {
-            title: 'Liability & Contributory Negligence Apportionment',
-            detail: `Decision: ${lia.decision} · Negligence split: ${lia.neg}% insured / ${100 - lia.neg}% third party`,
+            title: 'Negligence Split & Liability Decision (#81, #86)',
+            detail: `Decision: ${lia.decision} · Apportionment: ${lia.split}`,
             done: hasLiabilityDone,
             actionHtml: `
-              <button type="button" class="btn sm" id="btn-set-liab-admit">Admit</button>
-              <button type="button" class="btn sm" id="btn-set-liab-contest">Contest</button>
-              <button type="button" class="btn sm" id="btn-set-liab-pandr">Pay &amp; Recover</button>
+              <button type="button" class="btn sm" id="btn-set-liab-admit" ${ro}>Admit</button>
+              <button type="button" class="btn sm" id="btn-set-liab-contest" ${ro}>Contest</button>
+              <button type="button" class="btn sm" id="btn-set-liab-pandr" ${ro}>Pay &amp; Recover</button>
             `
           },
           {
-            title: 'Statutory Quantum & Compensation Calculation',
-            detail: `Recommended offer band: ₹${(lia.recommendation.min / 100000).toFixed(2)}L – ₹${(lia.recommendation.max / 100000).toFixed(2)}L (Rec: ₹${(lia.recommendation.rec / 100000).toFixed(2)}L) · Reserve: ₹${Number(c.reserve).toFixed(2)}L`,
+            title: 'Quantum Computation, TPPD Survey & Reserve Adequacy (#56, #89, #90, #92, #97, #99, #103)',
+            detail: `${qDetail} · Rec Offer (#97): ₹${(lia.recommendation.rec / 100000).toFixed(2)}L · Reserve (#56): ${TP.fmtReserve(c)}`,
             done: hasQuantumDone,
-            actionHtml: `<button type="button" class="btn sm" id="btn-open-reserve-revision">${icon('sliders', 12)} Revise Reserve</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-open-reserve-revision" ${ro}>${icon('sliders', 12)} Revise Reserve</button>`
           },
           {
-            title: 'DoA Review & Approval Sign-off',
+            title: 'DoA Approval Chain & Denial Screening (#148, #150, #187–#189)',
             detail: c.denialDetails && c.denialDetails.reason
-              ? `Denial submission (${c.denialDetails.reason}) — ${c.status === 'pending_approval' ? 'Pending Approver Sign-off' : 'Reviewed'}`
-              : (hasApprovalDone ? 'Settlement assessment approved within DoA authority' : 'Awaiting Claims Approver authorization'),
-            done: hasApprovalDone
+              ? `Denial raised (${c.denialDetails.reason}, ${c.denialDetails.clause}) — ${c.status === 'pending_approval' ? 'Pending Approval' : 'Reviewed'}`
+              : (hasApprovalDone ? `Approved via DoA chain (${legEx.approvalChain[0].level})` : 'Awaiting Claims Approver DoA sign-off'),
+            done: hasApprovalDone,
+            actionHtml: can && !['pending_approval', 'repudiated', 'closed'].includes(c.status)
+              ? `<button type="button" class="btn sm" data-act="raise-denial" style="color:#ef4444">${icon('alert', 12)} Raise denial</button>`
+              : ''
           },
           {
-            title: 'Pre-Litigation / FastDAR Offer Evaluation',
+            title: 'Statutory Offer Preparation',
             detail: c.status === 'offer_made' || activeStepIdx > 2
-              ? `Offer dispatched: ₹${c.preLitigationOffer.offerAmount} L · Claimant response: ${c.preLitigationOffer.claimantResponse}`
-              : 'Pending completion of approval before statutory offer dispatch',
-            done: c.status === 'offer_made' || activeStepIdx > 2,
-            actionHtml: (c.status === 'offer_made' || activeStepIdx > 2)
-              ? `<button type="button" class="btn sm" id="btn-open-offer-modal">${icon('edit', 12)} Update Offer</button>`
-              : ''
+              ? `Offer dispatched: ₹${c.preLitigationOffer.offerAmount} L · Response: ${c.preLitigationOffer.claimantResponse}`
+              : 'Pending completion of approval before offer dispatch',
+            done: c.status === 'offer_made' || activeStepIdx > 2
           }
         ];
         return renderChecklistSection('3. Liability & Quantum Assessment', rows);
       }
 
-      // Step 4: Legal & Settlement route
+      // Step 4: Legal & Settlement route (#44, #72, #104, #110, #129-#139, #145, #165, #230)
       if (stepIdx === 3) {
-        const routeName = c.fastDarConversion.currentRoute || c.settlementRoute || 'Pre-litigation Offer';
+        const routeName = (c.fastDarConversion && c.fastDarConversion.currentRoute) || c.settlementRoute || 'Pre-litigation Offer';
         const rows = [
           {
-            title: 'B & C. FastDAR Settlement & Route Classification',
-            detail: `Current Route: ${routeName} · ${c.fastDarSettlement.eligibilityStatus}`,
+            title: 'B & C. FastDAR Settlement & Route Classification (#44, #131, #132)',
+            detail: `Route: ${routeName} · ${c.fastDarSettlement ? c.fastDarSettlement.eligibilityStatus : 'Route evaluated'}`,
             done: true,
-            actionHtml: `<button type="button" class="btn sm" id="btn-convert-route-modal">${icon('refresh', 12)} Change Route</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-convert-route-modal" ${ro}>${icon('refresh', 12)} Change Route</button>`
           },
           {
-            title: 'MACT Petition, Summons & Written Statement (#129)',
-            detail: `${c.caseNo} · Tribunal: ${c.court} · Counsel: ${c.advocate || 'Panel Counsel'} · Status: ${s.label}`,
+            title: 'MACT Petition, Counsel, e-DAR & Statutory Deadlines (#72, #104, #110, #230)',
+            detail: `Case No: ${c.caseNo || 'Not captured'} · Court: ${c.court || 'Not captured'} · Advocate: ${c.advocate || 'Not captured'} · e-DAR: ${(c.edarSubmissionHistory || []).length} submission(s)`,
             done: !['petition_received', 'ws_due'].includes(c.status),
-            actionHtml: c.hearing ? `<span class="chip sky" style="font-size:10.5px">Scheduled: ${TP.fmtDate(c.hearing)}</span>` : ''
+            actionHtml: c.nextHearing ? `<span class="chip sky" style="font-size:10.5px">Scheduled: ${TP.fmtDate(c.nextHearing)}</span>` : ''
           }
         ];
 
         if (c.loss === 'TP Property Damage') {
           rows.push({
-            title: 'TPPD Direct Property Settlement Track (#145)',
+            title: 'TPPD Direct Property Settlement & Compromise (#139, #145)',
             detail: `Approved Amount: ₹${Number(c.tppdDirectSettlement.approvedAmt).toLocaleString('en-IN')} · Voucher: ${c.tppdDirectSettlement.docStatus}`,
             done: c.tppdDirectSettlement.docStatus === 'Verified & Executed',
-            actionHtml: `<button type="button" class="btn sm" id="btn-edit-tppd-direct">${icon('edit', 12)} Edit TPPD</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-edit-tppd-direct" ${ro}>${icon('edit', 12)} Edit TPPD</button>`
           });
         } else if (routeName.includes('FastDAR')) {
           rows.push({
-            title: 'FastDAR 30-Day Statutory Offer & Nodal Officer Submission',
-            detail: `Offer ₹${c.preLitigationOffer.offerAmount}L submitted (${c.preLitigationOffer.submissionRef}) · Response: ${c.preLitigationOffer.claimantResponse}`,
+            title: 'Pre-Litigation & FastDAR Offer Submission (#129, #130)',
+            detail: `Offer ₹${c.preLitigationOffer.offerAmount}L (${c.preLitigationOffer.submissionRef}) · Response: ${c.preLitigationOffer.claimantResponse}`,
             done: c.preLitigationOffer.claimantResponse === 'Accepted',
-            actionHtml: `<button type="button" class="btn sm" id="btn-record-claimant-resp">${icon('check', 12)} Toggle Response</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-record-claimant-resp" ${ro}>${icon('check', 12)} Toggle Response</button>`
           });
         } else {
           rows.push({
-            title: 'Interim Compensation & Lok Adalat / Trial Defence',
-            detail: `Interim Order ${c.interimCompensation.orderRef}: ₹${Number(c.interimCompensation.amount).toLocaleString('en-IN')} · ${c.interimCompensation.paymentStatus} · ${futureDateLabel(c.interimCompensation.dueDate)}`,
+            title: 'Interim Compensation, Consent Award & Lok Adalat Compromise (#133, #134, #139)',
+            detail: `Interim Order ${c.interimCompensation.orderRef}: ₹${Number(c.interimCompensation.amount).toLocaleString('en-IN')} (${c.interimCompensation.paymentStatus}) · Consent Award: ₹${legEx.consentAward.amount}L`,
             done: c.interimCompensation.paymentStatus === 'Paid',
-            actionHtml: `<button type="button" class="btn sm" id="btn-mark-interim-paid">${icon('check', 12)} Mark Deposit Paid</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-mark-interim-paid" ${ro}>${icon('check', 12)} Mark Deposit Paid</button>`
           });
         }
 
         if (['award_passed', 'award_compliance', 'appeal'].includes(c.status) || activeStepIdx > 3) {
           rows.push({
-            title: 'Award Order / Consent Decree & Appeal Tracking (#165)',
+            title: 'Final Award Compliance & Appeal Management (#137, #165)',
             detail: c.status === 'appeal'
               ? `${c.appealManagement.appealRef} · Original ₹${c.appealManagement.originalAward}L -> Revised ₹${c.appealManagement.revisedAward}L`
-              : `Award Amount ₹${legEx.finalAward.amount}L · Compliance ${futureDateLabel(legEx.finalAward.complianceDate)}`,
+              : `Award Amount ₹${legEx.finalAward.amount}L (${legEx.finalAward.payAndRecover}) · ${futureDateLabel(legEx.finalAward.complianceDate)}`,
             done: c.status !== 'appeal' && c.status !== 'award_passed',
-            actionHtml: `<button type="button" class="btn sm" id="btn-update-appeal-details">${icon('edit', 12)} Update Award / Appeal</button>`
+            actionHtml: `<button type="button" class="btn sm" id="btn-update-appeal-details" ${ro}>${icon('edit', 12)} Update Award / Appeal</button>`
           });
         }
 
         return renderChecklistSection('4. Legal Proceedings & Settlement Route', rows);
       }
 
-      // Step 5: Settlement & Closure
+      // Step 5: Settlement & Closure (#168, #171, #177, #180, #193-#200)
       const chk = TP.closureChecklistStatus(c);
       const isClosed = c.status === 'closed';
       const isPaid = ['paid', 'closed', 'recovery_pending'].includes(c.status);
@@ -450,7 +489,7 @@
           done: resEx.approvals.claimsLane.status === 'Approved' && resEx.approvals.legalLane.status === 'Approved'
         },
         {
-          title: 'Payee Beneficiaries, KYC & Payment Execution (#168)',
+          title: 'Payee Beneficiaries, KYC & Payment Execution (#168, #171, #177)',
           detail: `${(c.beneficiaries || []).length} payee(s) configured · KYC: ${resEx.payee.kycStatus} · Payment: ${resEx.paymentStatus.status}`,
           done: isPaid && resEx.payee.kycStatus === 'Verified',
           ico: c.status === 'payment_failed' ? 'alert' : undefined,
@@ -461,13 +500,13 @@
           title: 'Discharge Voucher & Court Satisfaction Memo (#180)',
           detail: `${(c.dischargeRecords || []).length} record(s) on file · Latest: ${resEx.discharge.ref} (${resEx.discharge.date})`,
           done: isPaid || !!c.awardSatisfactionFiled,
-          actionHtml: `<button type="button" class="btn sm" id="btn-upload-discharge-doc">${icon('upload', 12)} Upload Voucher</button>`
+          actionHtml: `<button type="button" class="btn sm" id="btn-upload-discharge-doc" ${ro}>${icon('upload', 12)} Upload Voucher</button>`
         },
         {
-          title: 'Five-Point Closure Gate & Reserve Release to Nil (#193–#197)',
+          title: 'Closure Gate, Reasoned Closure & Reopening (#193–#200)',
           detail: isClosed
             ? `Claim Closed (${c.closureData ? c.closureData.reason : 'Settlement Complete'}) · Reserve released to ₹0.00 L`
-            : (chk.canClose ? 'All closure prerequisites satisfied — ready for closure' : 'Blocked: ' + chk.blockers.join('; ')),
+            : (chk.canClose ? 'All 5 closure gates clear — ready to close with reason' : 'Blocked: ' + chk.blockers.join('; ')),
           done: isClosed || chk.canClose,
           actionHtml: isClosed
             ? (can ? `<button type="button" class="btn sm" data-act="reopen-claim-modal">${icon('undo', 12)} Reopen Claim</button>` : '')
@@ -480,11 +519,32 @@
     /* ----------------------------------------------------------
        4 Tab Panes (Section D)
        ---------------------------------------------------------- */
+    const nextCard = () => {
+      const nxt = typeof TP.nextActionOf === 'function' ? TP.nextActionOf(c) : { text: 'Review claim file', due: '—' };
+      const pendDocs = (c.allDocuments || []).filter(d => d.status !== 'Verified').length;
+      return `
+        <section class="card" style="padding:12px;margin-top:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <b style="font-size:12.5px">Next actions</b>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px">${esc(nxt.text)}${nxt.due && nxt.due !== '—' ? ' · Due: ' + esc(nxt.due) : ''} · ${pendDocs} unverified document(s)</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn sm" data-jump-tab="documents">${icon('file', 12)} Documents</button>
+              <button type="button" class="btn sm" data-open-activity="checks">${icon('shield', 12)} Checks &amp; Activity</button>
+            </div>
+          </div>
+        </section>
+      `;
+    };
+
     const panes = {
-      step: () => renderStepPane(viewingStepIdx),
+      step: () => renderStepPane(viewingStepIdx) + nextCard(),
 
       documents: () => {
         const allDocs = c.allDocuments || [];
+        const docEx = TP.docsExtrasOf(c);
+        const isIntOrNbnrDocs = ['intimated', 'nbnr'].includes(c.status);
         const reqItems = requiredDocsByLoss(c.loss);
         const unreadableCount = allDocs.filter(d => d.status === 'Unreadable' || d.status === 'Unreadable / Defective').length;
         const reqRows = reqItems.map(req => {
@@ -496,9 +556,9 @@
             done: !!verified,
             ico: matched && matched.status.includes('Unreadable') ? 'alert' : undefined,
             icoCls: matched && matched.status.includes('Unreadable') ? 'warn' : (verified ? 'done' : 'pend'),
-            actionHtml: matched
+            actionHtml: matched && matched.status !== 'Pending'
               ? `<button type="button" class="btn sm" data-action="view-annotate" data-doc-id="${matched.id}">${icon('eye', 12)} View</button>`
-              : `<button type="button" class="btn sm" id="btn-open-upload-req" data-req-cat="${esc(req.categories[0])}">${icon('upload', 12)} Upload</button>`
+              : `<button type="button" class="btn sm" data-req-cat="${esc(req.categories[0])}" ${ro}>${icon('upload', 12)} Upload</button>`
           };
         });
 
@@ -508,7 +568,7 @@
             <div class="cl-head">
               <div class="cl-head-title">${icon('file', 14)} Central Document Repository (${allDocs.length})</div>
               <div class="cl-head-meta">
-                <button type="button" class="btn sm primary" id="btn-open-upload-doc">${icon('upload', 13)} Upload Document</button>
+                <button type="button" class="btn sm primary" id="btn-open-upload-doc" ${ro}>${icon('upload', 13)} Upload Document</button>
               </div>
             </div>
             <div style="overflow-x:auto">
@@ -517,15 +577,15 @@
                 <tbody>
                   ${allDocs.map(d => `
                     <tr>
-                      <td><b>${esc(d.name)}</b><div style="font-size:11px;color:var(--muted)">${esc(d.remarks || '')}</div></td>
+                      <td><b>${esc(d.name)}</b><div style="font-size:11px;color:var(--muted)">${esc(d.remarks || '')} · ${d.status === 'Verified' && d.verifiedBy && d.verifiedBy !== 'Not verified' ? ('Verified by ' + esc(d.verifiedBy)) : 'Not verified'}</div></td>
                       <td><span class="chip" style="--c:#2563eb">${esc(d.category)}</span></td>
                       <td><div style="font-size:11.5px">${esc(d.uploadedBy)}</div><div class="mono" style="font-size:10.5px;color:var(--muted)">${esc(d.uploadDate)} · ${esc(d.size)}</div></td>
-                      <td>${TP.chip(d.status, d.status === 'Verified' ? '#10b981' : d.status === 'Received' ? '#2563eb' : '#ef4444')}</td>
+                      <td>${TP.chip(d.status, d.status === 'Verified' ? '#10b981' : d.status === 'Received' ? '#2563eb' : (d.status === 'Pending' ? '#f59e0b' : '#ef4444'))}</td>
                       <td>
                         <div style="display:flex;gap:4px">
                           <button type="button" class="btn sm" data-action="view-annotate" data-doc-id="${d.id}">${icon('eye', 12)} View &amp; Annotate</button>
-                          ${d.status !== 'Verified' ? `<button type="button" class="btn sm" data-action="verify-doc" data-doc-id="${d.id}">${icon('check', 12)} Verify</button>` : ''}
-                          ${d.status !== 'Unreadable / Defective' ? `<button type="button" class="btn sm" data-action="mark-unreadable" data-doc-id="${d.id}" style="color:#ef4444">${icon('alert', 12)} Unreadable</button>` : ''}
+                          ${d.status !== 'Verified' ? `<button type="button" class="btn sm" data-action="verify-doc" data-doc-id="${d.id}" ${ro}>${icon('check', 12)} Verify</button>` : ''}
+                          ${d.status !== 'Unreadable / Defective' ? `<button type="button" class="btn sm" data-action="mark-unreadable" data-doc-id="${d.id}" ${ro} style="color:#ef4444">${icon('alert', 12)} Unreadable</button>` : ''}
                         </div>
                       </td>
                     </tr>
@@ -534,38 +594,60 @@
               </table>
             </div>
           </section>
+          <section class="cl-section">
+            <div class="cl-head">
+              <div class="cl-head-title">Extracted Document Fields (#210, #213)</div>
+              <div class="cl-head-meta">${isIntOrNbnrDocs ? 'Pending extraction' : docEx.extracted.length + ' fields'}</div>
+            </div>
+            <div style="overflow-x:auto">
+              <table>
+                <thead><tr><th>Source Document</th><th>Field</th><th>Extracted Value</th><th>Confidence</th><th>Status</th></tr></thead>
+                <tbody>
+                  ${isIntOrNbnrDocs ? `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:12px">No documents extracted yet (status: ${esc(s.label)}).</td></tr>` : docEx.extracted.map(ex => `
+                    <tr>
+                      <td>${esc(ex.doc)}</td>
+                      <td><b>${esc(ex.field)}</b></td>
+                      <td>${esc(ex.value)}</td>
+                      <td class="mono">${esc(ex.confidence)}</td>
+                      <td><span class="chip ${ex.status === 'Accepted' ? 'green' : 'amber'}">${esc(ex.status)}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          ${nextCard()}
         `;
       },
 
       financial: () => {
-        const expInv = +(c.expenseInvestigation || 0.25).toFixed(2);
-        const expAdv = +(c.expenseLegal || 0.55).toFixed(2);
-        const totalExp = +(expInv + expAdv).toFixed(2);
-        const revHist = c.reserveHistory || [
-          { date: TP.fmtDate(c.regDate), milestone: 'Initial FNOL Reserve', prevAmount: 0, revisedAmount: c.reserve, change: c.reserve, reason: 'Automated actuarial band reserve on registration', actor: c.handler }
-        ];
+        const isPreReg = ['intimated', 'nbnr', 'policy_validation'].includes(c.status);
+        const expInv = Number(c.investigationExpenseReserve || 0).toFixed(2);
+        const expAdv = Number(c.legalExpenseReserve || 0).toFixed(2);
+        const totalExp = Number(c.totalExpenseReserve || 0).toFixed(2);
+        const revHist = c.reserveHistory || [];
         return `
           <div class="grid g2" style="margin-bottom:10px">
             <section class="card" style="padding:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                <b style="font-size:13px">Indemnity Reserve &amp; Approvals (#53)</b>
-                <button type="button" class="btn sm primary" id="btn-open-reserve-revision">${icon('plus', 12)} Revise Reserve</button>
+                <b style="font-size:13px">Indemnity Reserve &amp; Approvals (#50, #53)</b>
+                <button type="button" class="btn sm primary" id="btn-open-reserve-revision" ${isPreReg ? 'disabled title="Reserve can be set on registration"' : ''}>${icon('plus', 12)} Revise Reserve</button>
               </div>
-              <div class="c360-kv"><span>Current Indemnity Reserve</span><span class="mono"><b>₹ ${Number(c.reserve).toFixed(2)} L</b></span></div>
-              <div class="c360-kv"><span>Claims Team Approval</span><span>${esc(resEx.approvals.claimsLane.status)} (${esc(resEx.approvals.claimsLane.approver)})</span></div>
-              <div class="c360-kv"><span>Legal Team Approval (#53)</span><span>${esc(resEx.approvals.legalLane.status)} (${esc(resEx.approvals.legalLane.approver)})</span></div>
-              <div class="c360-kv"><span>Expense Reserve (#57)</span><span class="mono">₹ ${totalExp.toFixed(2)} L (Inv ₹${expInv}L + Legal ₹${expAdv}L)</span></div>
+              <div class="c360-kv"><span>Current Indemnity Reserve</span><span class="mono"><b>${TP.fmtReserve(c)}</b></span></div>
+              <div class="c360-kv"><span>Claims Team Approval</span><span>${esc(isPreReg ? 'Not applicable yet' : `${resEx.approvals.claimsLane.status} (${resEx.approvals.claimsLane.approver})`)}</span></div>
+              <div class="c360-kv"><span>Legal Team Approval (#53)</span><span>${esc(isPreReg ? 'Not applicable yet' : `${resEx.approvals.legalLane.status} (${resEx.approvals.legalLane.approver})`)}</span></div>
+              <div class="c360-kv"><span>Expense Reserve (#57)</span><span class="mono">${isPreReg ? 'Not set' : `₹ ${totalExp} L (Inv ₹${expInv}L + Legal ₹${expAdv}L)`}</span></div>
             </section>
 
             <section class="card" style="padding:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                 <b style="font-size:13px">Statutory Interest (#58) &amp; Payee Status (#168)</b>
-                <button type="button" class="btn sm" id="btn-recalc-interest">${icon('refresh', 12)} Recalculate</button>
+                <button type="button" class="btn sm" id="btn-recalc-interest" ${isPreReg ? 'disabled' : ''}>${icon('refresh', 12)} Recalculate</button>
               </div>
-              <div class="c360-kv"><span>Section 171 Interest (${esc(resEx.interest.rate)})</span><span class="mono">₹ ${(c.accruedInterest != null ? c.accruedInterest : resEx.interest.accruedInterest).toFixed(2)} L</span></div>
-              <div class="c360-kv"><span>Payee Route &amp; KYC (#171)</span><span>${esc(resEx.payee.type)} · KYC: <b>${esc(resEx.payee.kycStatus)}</b></span></div>
-              <div class="c360-kv"><span>Payment Execution Status</span><span>${esc(resEx.paymentStatus.status)}</span></div>
-              <div class="c360-kv"><span>Latest Discharge Record (#177)</span><span class="mono">${esc(resEx.discharge.ref)} (${esc(resEx.discharge.date)})</span></div>
+              <div class="c360-kv"><span>Section 171 Interest (${esc(resEx.interest.rate)})</span><span class="mono">${isPreReg ? 'Not applicable' : `₹ ${(c.accruedInterest != null ? c.accruedInterest : resEx.interest.accruedInterest).toFixed(2)} L`}</span></div>
+              <div class="c360-kv"><span>Payee Route &amp; KYC (#171)</span><span>${isPreReg ? 'Not started' : `${esc(resEx.payee.type)} · KYC: <b>${esc(resEx.payee.kycStatus)}</b>`}</span></div>
+              <div class="c360-kv"><span>Payment Execution Status</span><span>${isPreReg ? 'Not started' : esc(resEx.paymentStatus.status)}</span></div>
+              <div class="c360-kv"><span>Latest Discharge Record (#177)</span><span class="mono">${(c.dischargeRecords && c.dischargeRecords.length) ? esc(c.dischargeRecords[0].docType + ' (' + c.dischargeRecords[0].signedDate + ')') : 'None on record'}</span></div>
             </section>
           </div>
 
@@ -574,10 +656,10 @@
               <div class="cl-head-title">Reserve Revision History</div>
               <div class="cl-head-meta">${revHist.length} entry(s)</div>
             </div>
-            <table>
+            <div class="table-wrap"><table>
               <thead><tr><th>Date</th><th>Milestone</th><th>Revised Reserve</th><th>Reason</th><th>Updated By</th></tr></thead>
               <tbody>
-                ${revHist.map(r => `
+                ${revHist.length ? revHist.map(r => `
                   <tr>
                     <td class="mono">${esc(r.date)}</td>
                     <td><b>${esc(r.milestone)}</b></td>
@@ -585,18 +667,18 @@
                     <td>${esc(r.reason)}</td>
                     <td>${esc(r.actor || r.updatedBy || p.name)}</td>
                   </tr>
-                `).join('')}
+                `).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px">Reserve not set yet — initial reserve is created on claim registration (#50).</td></tr>`}
               </tbody>
-            </table>
+            </table></div>
           </section>
 
           <div class="grid g2">
             <section class="cl-section">
               <div class="cl-head">
                 <div class="cl-head-title">Payee Beneficiaries (${(c.beneficiaries || []).length})</div>
-                <button type="button" class="btn sm" id="btn-add-beneficiary">${icon('plus', 12)} Add Payee</button>
+                <button type="button" class="btn sm" id="btn-add-beneficiary" ${ro}>${icon('plus', 12)} Add Payee</button>
               </div>
-              <table>
+              <div class="table-wrap"><table>
                 <thead><tr><th>Payee</th><th>Type / Share</th><th>Bank / IFSC</th><th>Status</th></tr></thead>
                 <tbody>
                   ${(c.beneficiaries || []).map(b => `
@@ -608,15 +690,15 @@
                     </tr>
                   `).join('')}
                 </tbody>
-              </table>
+              </table></div>
             </section>
 
             <section class="cl-section">
               <div class="cl-head">
                 <div class="cl-head-title">Discharge &amp; Satisfaction Records (${(c.dischargeRecords || []).length})</div>
-                <button type="button" class="btn sm" id="btn-upload-discharge-doc">${icon('upload', 12)} Upload Voucher</button>
+                <button type="button" class="btn sm" id="btn-upload-discharge-doc" ${ro}>${icon('upload', 12)} Upload Voucher</button>
               </div>
-              <table>
+              <div class="table-wrap"><table>
                 <thead><tr><th>Document</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead>
                 <tbody>
                   ${(c.dischargeRecords || []).map(d => `
@@ -628,9 +710,10 @@
                     </tr>
                   `).join('')}
                 </tbody>
-              </table>
+              </table></div>
             </section>
           </div>
+          ${nextCard()}
         `;
       },
 
@@ -681,7 +764,7 @@ Motor TP Claims Department</textarea>
               <div class="cl-head-title">Dispatched Letters &amp; Inbound Log</div>
               <div class="cl-head-meta">${(c.claimantCommunications || []).length + comms.log.length} entries</div>
             </div>
-            <div style="max-height:330px;overflow-y:auto">
+            <div class="table-wrap" style="max-height:330px;overflow-y:auto">
               <table>
                 <thead><tr><th>Type / Event</th><th>Date</th><th>Channel</th><th>Status</th><th></th></tr></thead>
                 <tbody>
@@ -708,14 +791,16 @@ Motor TP Claims Department</textarea>
             </div>
           </section>
         </div>
+        ${nextCard()}
       `
     };
 
     /* ----------------------------------------------------------
        Main Header & Workspace Builder (Sections B & D)
        ---------------------------------------------------------- */
-    const policyStatusLabel = c.status === 'nbnr' ? 'NBNR Parked' : (val.every(v => v.status === 'Pass') ? 'Policy Active' : 'Validation Pending');
-    const policyStatusTone = c.status === 'nbnr' ? 'red' : (val.every(v => v.status === 'Pass') ? 'green' : 'amber');
+    const isIntOrNbnrHdr = ['intimated', 'nbnr'].includes(c.status);
+    const policyStatusLabel = c.status === 'nbnr' ? 'NBNR Parked' : (isIntOrNbnrHdr || val.some(v => v.res === 'pending') ? 'Validation Pending' : (val.every(v => v.res === 'pass') ? 'Policy Active' : 'Review Required'));
+    const policyStatusTone = c.status === 'nbnr' ? 'red' : (isIntOrNbnrHdr || val.some(v => v.res === 'pending') ? 'amber' : (val.every(v => v.res === 'pass') ? 'green' : 'amber'));
 
     const renderPrimaryActions = () => {
       const chkH = TP.closureChecklistStatus(c);
@@ -768,7 +853,7 @@ Motor TP Claims Department</textarea>
         ${approverBtnsHtml}
         <div class="claim-more-wrap" id="more-actions-wrap">
           <button type="button" class="btn sm" id="btn-more-actions" aria-haspopup="menu" aria-expanded="false" style="display:inline-flex;align-items:center;gap:4px">
-            Claim actions ${icon('chevronDown', 12)}
+            More actions ${icon('chevronDown', 12)}
           </button>
           <div class="claim-more-menu" id="more-actions-menu" role="menu">
             ${moreItem('more-task', 'calendar', 'Add task / diary', true, '')}
@@ -788,6 +873,199 @@ Motor TP Claims Department</textarea>
       `;
     };
 
+    /* ----------------------------------------------------------
+       Right-Side Persistent Panels (Activity & Documents Preview)
+       ---------------------------------------------------------- */
+    const getActivityEvents = () => [
+      ...TP.timelineOf(c).map(e => ({
+        text: e.text,
+        actor: e.actor,
+        dateObj: e.t ? new Date(e.t) : TP.today,
+        dateLabel: TP.fmtDate(e.t),
+        tone: TP.STATUS[e.s] ? TP.STATUS[e.s].tone : 'blue'
+      })),
+      ...(c.auditLog || []).map(a => ({
+        text: `${a.action}${a.reason ? ' — ' + a.reason : ''}`,
+        actor: a.who || p.name,
+        dateObj: a.t ? new Date(a.t) : new Date(),
+        dateLabel: a.t ? TP.fmtDate(new Date(a.t)) : TP.fmtDate(new Date()),
+        tone: 'indigo'
+      }))
+    ].sort((a, b) => b.dateObj - a.dateObj);
+
+    const renderActivityPanelHtml = () => {
+      if (!actPanelOpen) return '';
+      const notes = c.internalNotes || [];
+      const events = getActivityEvents();
+      const bodyHtml = actPanelTab === 'remarks' ? `
+        <div class="c360-remark-form">
+          <div class="grid g2" style="gap:6px;margin-bottom:6px">
+            <div class="field">
+              <label for="act-remark-cat" style="font-size:10.5px">Category</label>
+              <select id="act-remark-cat" class="select">
+                <option value="General Note">General Note</option>
+                <option value="DoA Review">DoA Review</option>
+                <option value="Investigator Feedback">Investigator Feedback</option>
+                <option value="Legal Counsel Opinion">Legal Counsel Opinion</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="act-remark-vis" style="font-size:10.5px">Visibility</label>
+              <select id="act-remark-vis" class="select">
+                <option value="Internal">Internal</option>
+                <option value="Restricted">Restricted</option>
+              </select>
+            </div>
+          </div>
+          <label for="act-remark-text" style="display:block;font-size:10.5px;font-weight:600;color:var(--muted);margin-bottom:3px">Add Remark</label>
+          <textarea id="act-remark-text" rows="2" placeholder="Write claim remark…" style="width:100%;box-sizing:border-box;font-size:12px;padding:6px;border:1px solid var(--border);border-radius:5px;background:var(--surface)"></textarea>
+          <div style="display:flex;justify-content:flex-end;margin-top:6px">
+            <button type="button" class="btn primary sm" id="btn-act-add-remark">${icon('plus', 12)} Add Remark</button>
+          </div>
+        </div>
+        <div class="c360-remark-list">
+          ${notes.length ? notes.map(n => `
+            <div class="c360-remark-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px">
+                <b style="font-size:12px">${esc(n.category)}</b>
+                <span class="chip ${n.visibility === 'Restricted' ? 'red' : 'blue'}" style="font-size:10px">${esc(n.visibility)}</span>
+              </div>
+              <p style="margin:0 0 4px;font-size:12px;line-height:1.4;color:var(--text)">${esc(n.text)}</p>
+              <small style="color:var(--muted)">${esc(n.author)} · ${esc(n.date)}</small>
+            </div>
+          `).join('') : '<div style="font-size:12px;color:var(--muted);text-align:center;padding:16px 8px">No remarks recorded yet.</div>'}
+        </div>
+      ` : `
+        <div class="timeline">
+          ${events.length ? events.map(e => `
+            <div class="ev" style="--c:${TP.TONES[e.tone] || TP.TONES.blue}">
+              <b>${esc(e.text)}</b>
+              <small>${esc(e.actor)} · ${esc(e.dateLabel)}</small>
+            </div>
+          `).join('') : '<div style="font-size:12px;color:var(--muted);text-align:center;padding:16px 8px">No timeline events yet.</div>'}
+        </div>
+      `;
+
+      return `
+        <aside class="c360-side-panel c360-side-panel--activity" id="c360-activity-panel" aria-label="Claim Activity">
+          <div class="c360-side-head">
+            <div class="c360-side-head-title">
+              ${icon('activity', 14)}
+              <h3>Activity</h3>
+              <span class="chip" style="font-size:10px;padding:1px 6px">${notes.length + events.length}</span>
+            </div>
+            <div class="c360-side-head-actions">
+              <button type="button" class="icon-btn" id="btn-close-activity-panel" title="Collapse Activity panel" aria-label="Close Activity panel">${icon('x', 15)}</button>
+            </div>
+          </div>
+          <div class="c360-side-tabs" role="tablist" aria-label="Activity sections">
+            <button type="button" class="c360-side-tab ${actPanelTab === 'remarks' ? 'on' : ''}" data-act-tab="remarks" role="tab" aria-selected="${actPanelTab === 'remarks' ? 'true' : 'false'}">Remarks (${notes.length})</button>
+            <button type="button" class="c360-side-tab ${actPanelTab === 'timeline' ? 'on' : ''}" data-act-tab="timeline" role="tab" aria-selected="${actPanelTab === 'timeline' ? 'true' : 'false'}">Timeline (${events.length})</button>
+          </div>
+          <div class="c360-side-body" id="c360-activity-body">
+            ${bodyHtml}
+          </div>
+        </aside>
+      `;
+    };
+
+    const renderDocsPanelHtml = () => {
+      if (!docsPanelOpen) return '';
+      const allDocs = c.allDocuments || [];
+      const cats = ['All', ...Array.from(new Set(allDocs.map(d => d.category).filter(Boolean)))];
+      if (!cats.includes(selectedDocCat)) selectedDocCat = 'All';
+      const filteredDocs = selectedDocCat === 'All' ? allDocs : allDocs.filter(d => d.category === selectedDocCat);
+      const selDoc = filteredDocs.find(d => d.id === selectedDocId) || filteredDocs[0] || allDocs[0] || null;
+      if (selDoc) selectedDocId = selDoc.id;
+      const selAnnotations = selDoc ? (selDoc.annotations || []) : [];
+      const selTone = selDoc ? (selDoc.status === 'Verified' ? '#10b981' : selDoc.status === 'Received' ? '#2563eb' : (selDoc.status === 'Pending' ? '#f59e0b' : '#ef4444')) : '#64748b';
+
+      return `
+        <aside class="c360-side-panel c360-side-panel--docs" id="c360-docs-panel" aria-label="Documents and Preview">
+          <div class="c360-side-head">
+            <div class="c360-side-head-title">
+              ${icon('file', 14)}
+              <h3>Documents &amp; Preview</h3>
+              <span class="chip" style="font-size:10px;padding:1px 6px">${allDocs.length}</span>
+            </div>
+            <div class="c360-side-head-actions">
+              <button type="button" class="btn sm" id="btn-docs-panel-upload" ${ro} title="Upload document">${icon('upload', 12)} Upload</button>
+              <button type="button" class="icon-btn" id="btn-close-docs-panel" title="Close Documents panel" aria-label="Close Documents panel">${icon('x', 15)}</button>
+            </div>
+          </div>
+          <div class="c360-side-body" id="c360-docs-body">
+            <div class="c360-docs-controls">
+              <div class="field">
+                <label for="docs-panel-cat" style="font-size:10.5px">Category Filter</label>
+                <select id="docs-panel-cat" class="select">
+                  ${cats.map(cat => `<option value="${esc(cat)}" ${selectedDocCat === cat ? 'selected' : ''}>${cat === 'All' ? 'All Categories (' + allDocs.length + ')' : esc(cat)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="docs-panel-doc" style="font-size:10.5px">Document (${filteredDocs.length})</label>
+                <select id="docs-panel-doc" class="select">
+                  ${filteredDocs.length ? filteredDocs.map(d => `<option value="${esc(d.id)}" ${selDoc && selDoc.id === d.id ? 'selected' : ''}>${esc(d.name)} (${esc(d.status)})</option>`).join('') : '<option value="">No documents in category</option>'}
+                </select>
+              </div>
+            </div>
+
+            ${selDoc ? `
+              <div class="c360-docs-toolbar">
+                <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+                  ${TP.chip(selDoc.status, selTone)}
+                  ${selDoc.status !== 'Verified' ? `<button type="button" class="btn sm" id="btn-docs-panel-verify" ${ro}>${icon('check', 11)} Verify</button>` : ''}
+                  ${selDoc.status !== 'Unreadable / Defective' ? `<button type="button" class="btn sm" id="btn-docs-panel-unreadable" ${ro} style="color:#ef4444">${icon('alert', 11)} Unreadable</button>` : ''}
+                </div>
+                <div class="c360-zoom-group" role="group" aria-label="Document zoom controls">
+                  <button type="button" class="btn sm" id="btn-doc-zoom-out" aria-label="Zoom out" style="padding:2px 6px">−</button>
+                  <span class="c360-zoom-pct" id="doc-zoom-pct">${docZoom}%</span>
+                  <button type="button" class="btn sm" id="btn-doc-zoom-in" aria-label="Zoom in" style="padding:2px 6px">+</button>
+                  <button type="button" class="btn sm" id="btn-doc-zoom-reset" aria-label="Reset zoom" style="padding:2px 6px;font-size:10.5px">Reset</button>
+                </div>
+              </div>
+
+              <div class="c360-doc-viewport">
+                <div class="c360-doc-sheet" style="width:${Math.max(100, docZoom)}%;font-size:${(11.5 * docZoom / 100).toFixed(1)}px">
+                  <h4 class="c360-doc-sheet-title">${esc(selDoc.name)}</h4>
+                  <div style="font-size:0.92em;color:var(--muted)">${esc(selDoc.category)} &middot; <span class="mono">${esc(selDoc.file || 'document.pdf')}</span> (${esc(selDoc.size || '—')})</div>
+                  <div class="c360-doc-meta-grid">
+                    <div class="c360-doc-meta-item"><b>Claim ID</b><span class="mono">${esc(c.id)}</span></div>
+                    <div class="c360-doc-meta-item"><b>Vehicle</b><span class="mono">${esc(c.vehicle)}</span></div>
+                    <div class="c360-doc-meta-item"><b>Claimant</b><span>${esc(c.claimant)}</span></div>
+                    <div class="c360-doc-meta-item"><b>Accident Date</b><span class="mono">${TP.fmtDate(c.accDate)}</span></div>
+                    <div class="c360-doc-meta-item"><b>Uploaded</b><span>${esc(selDoc.uploadDate || '—')} &middot; ${esc(selDoc.uploadedBy || '—')}</span></div>
+                    <div class="c360-doc-meta-item"><b>Verification</b><span>${selDoc.status === 'Verified' && selDoc.verifiedBy && selDoc.verifiedBy !== 'Not verified' ? ('Verified by ' + esc(selDoc.verifiedBy)) : esc(selDoc.status)}</span></div>
+                  </div>
+                  <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:0.95em;color:var(--muted)">
+                    <strong style="color:var(--text)">Remarks:</strong> ${esc(selDoc.remarks || 'Filed on claim record.')}
+                  </div>
+                  ${selDoc.status === 'Pending' ? `
+                    <div style="margin-top:8px;padding:8px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:5px;display:flex;justify-content:space-between;align-items:center;gap:6px">
+                      <span style="font-size:11px;color:#b45309">Pending document upload</span>
+                      <button type="button" class="btn sm primary" id="btn-docs-panel-upload-cat" data-cat="${esc(selDoc.category)}" ${ro}>${icon('upload', 11)} Upload</button>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+
+              <div class="c360-doc-anno-box">
+                <b style="font-size:12px">Annotations (${selAnnotations.length})</b>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  ${selAnnotations.length ? selAnnotations.map(a => `<div class="annotation-bubble"><b>${esc(a.author)} (${esc(a.date)}):</b><br>${esc(a.text)}</div>`).join('') : '<small style="color:var(--muted)">No annotations on this document yet.</small>'}
+                </div>
+                <div style="display:flex;gap:6px;margin-top:2px">
+                  <input type="text" id="docs-panel-anno-input" aria-label="Add annotation" placeholder="Add annotation…" style="flex:1;min-width:0;font-size:11.5px;padding:6px 8px;border:1px solid var(--border);border-radius:5px;background:var(--surface)">
+                  <button type="button" class="btn sm primary" id="btn-docs-panel-save-anno">${icon('check', 12)} Save</button>
+                </div>
+              </div>
+            ` : `
+              <div style="font-size:12px;color:var(--muted);text-align:center;padding:24px 8px">No documents match the selected category.</div>
+            `}
+          </div>
+        </aside>
+      `;
+    };
+
     const html = `
       <div class="claim-360-container" id="claim-360-container">
         <div class="claim-360-sticky-header" id="claim-360-sticky-header">
@@ -802,20 +1080,20 @@ Motor TP Claims Department</textarea>
             {
               label: 'Policy Number',
               raw: true,
-              value: `<span class="mono">${esc(c.policy)}</span>`,
+              value: `<span class="mono">${esc(c.policy || 'Policy not captured')}</span>`,
               rawSub: true,
               sub: `<span class="chip ${policyStatusTone}" style="font-size:10.5px">${esc(policyStatusLabel)}</span>`
             },
             {
               label: 'Vehicle & Accident',
               raw: true,
-              value: `<span class="mono">${esc(c.vehicle)}</span>`,
+              value: `<span class="mono">${esc(c.vehicle || 'Not captured')}</span>`,
               sub: `${TP.fmtDate(c.accDate)} · ${esc(c.city)}`
             },
             {
               label: 'Reserve & Priority',
               raw: true,
-              value: `₹ ${Number(c.reserve).toFixed(2)} L`,
+              value: TP.fmtReserve(c),
               rawSub: true,
               sub: TP.prioChip(c.priority)
             },
@@ -847,9 +1125,9 @@ Motor TP Claims Department</textarea>
           ${renderClaimInfoPanel()}
         </div>
 
-        <div class="claim-360-workspace" id="claim-360-workspace">
+        <div class="claim-360-workspace ${(actPanelOpen || docsPanelOpen) ? 'has-side-panels' : ''}" id="claim-360-workspace">
           <div class="claim-details-wrapper" id="claim-details-wrapper">
-            <!-- 4-Tab Bar + Right-Side SLA / Upload / Activity (Section D) -->
+            <!-- 4-Tab Bar + Right-Side SLA / Upload / Documents / Activity (Section D) -->
             <div class="c360-tabbar" id="c360-tabbar">
               <div class="ctabs" id="ctabs">
                 <button type="button" class="ctab ${tab === 'step' ? 'on' : ''}" data-t="step" id="ctab-step-btn">${esc(STEPS_5[viewingStepIdx].title)}</button>
@@ -859,8 +1137,9 @@ Motor TP Claims Department</textarea>
               </div>
               <div class="c360-tabbar-tools">
                 ${sla.state !== 'na' ? `<span class="chip ${sla.state === 'breached' ? 'red' : sla.state === 'today' ? 'amber' : 'sky'}" id="tabbar-sla-timer">${icon('clock', 11)} ${esc(sla.label)}</span>` : ''}
-                <button type="button" class="btn sm" id="btn-bar-upload">${icon('upload', 12)} Upload</button>
-                <button type="button" class="btn sm" id="btn-open-activity">${icon('activity', 12)} Activity <span class="chip" id="activity-count-chip" style="font-size:10px;padding:1px 6px;margin-left:3px">${getActivityCount()}</span></button>
+                <button type="button" class="btn sm" id="btn-bar-upload" ${ro}>${icon('upload', 12)} Upload</button>
+                <button type="button" class="btn sm ${docsPanelOpen ? 'on' : ''}" id="btn-open-docs-panel" aria-expanded="${docsPanelOpen ? 'true' : 'false'}">${icon('file', 12)} View Documents</button>
+                <button type="button" class="btn sm ${actPanelOpen ? 'on' : ''}" id="btn-open-activity" aria-expanded="${actPanelOpen ? 'true' : 'false'}">${icon('activity', 12)} Activity <span class="chip" id="activity-count-chip" style="font-size:10px;padding:1px 6px;margin-left:3px">${getActivityCount()}</span></button>
               </div>
             </div>
 
@@ -868,6 +1147,9 @@ Motor TP Claims Department</textarea>
               <div id="pane">${(panes[tab] || panes.step)()}</div>
             </div>
           </div>
+
+          <div class="c360-panel-slot" id="c360-activity-slot">${renderActivityPanelHtml()}</div>
+          <div class="c360-panel-slot" id="c360-docs-slot">${renderDocsPanelHtml()}</div>
         </div>
       </div>
     `;
@@ -920,162 +1202,7 @@ Motor TP Claims Department</textarea>
     `;
 
     /* ----------------------------------------------------------
-       Right-Side Slide-Out Activity Drawer (Section E)
-       ---------------------------------------------------------- */
-    const openActivityDrawer = (initialSubTab) => {
-      let actTab = initialSubTab || 'notes';
-      const buildDrawerHtml = () => {
-        const notes = c.internalNotes || [];
-        const events = [
-          ...TP.timelineOf(c).map(e => ({ text: e.text, actor: e.actor, dateObj: e.t ? new Date(e.t) : TP.today, dateLabel: TP.fmtDate(e.t), tone: TP.STATUS[e.s] ? TP.STATUS[e.s].tone : 'blue' })),
-          ...(c.auditLog || []).map(a => ({ text: `${a.action}${a.reason ? ' — ' + a.reason : ''}`, actor: a.who || p.name, dateObj: a.t ? new Date(a.t) : new Date(), dateLabel: a.t ? TP.fmtDate(new Date(a.t)) : TP.fmtDate(new Date()), tone: 'indigo' }))
-        ].sort((a, b) => b.dateObj - a.dateObj);
-
-        const flags = [
-          { label: 'Priority Level', value: c.priority, tone: c.priority === 'Critical' ? 'red' : c.priority === 'High' ? 'orange' : 'blue' },
-          { label: 'Late Intimation (>30d gap)', value: Math.round((new Date(c.regDate) - new Date(c.accDate)) / 86400000) > 30 ? 'Flagged' : 'Timely', tone: Math.round((new Date(c.regDate) - new Date(c.accDate)) / 86400000) > 30 ? 'amber' : 'green' },
-          { label: 'Fraud Referral (#203)', value: (c.fraudReferral && c.fraudReferral.active) ? c.fraudReferral.category : 'Clear', tone: (c.fraudReferral && c.fraudReferral.active) ? 'red' : 'green' },
-          { label: 'Police / FIR Mismatch', value: (c.firNo && c.firNo !== 'FIR pending') ? 'FIR Matched' : 'Pending / Unverified', tone: (c.firNo && c.firNo !== 'FIR pending') ? 'green' : 'amber' },
-          { label: 'Duplicate Claim Check', value: (c.event && ovEx.event.linkedPetitions.length > 1) ? 'Linked Event' : 'No Duplicate Found', tone: 'green' }
-        ];
-
-        const innerBody = actTab === 'notes' ? `
-          <div style="background:var(--surface-2);padding:10px;border-radius:6px;margin-bottom:12px">
-            <div class="grid g2" style="margin-bottom:6px">
-              <div class="field">
-                <label for="drawer-note-cat" style="font-size:11px">Category</label>
-                <select id="drawer-note-cat" class="select">
-                  <option value="General Note">General Note</option>
-                  <option value="DoA Review">DoA Review</option>
-                  <option value="Investigator Feedback">Investigator Feedback</option>
-                  <option value="Legal Counsel Opinion">Legal Counsel Opinion</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="drawer-note-vis" style="font-size:11px">Visibility</label>
-                <select id="drawer-note-vis" class="select">
-                  <option value="Internal">Internal</option>
-                  <option value="Restricted">Restricted</option>
-                </select>
-              </div>
-            </div>
-            <textarea id="drawer-note-text" rows="2" placeholder="Write claim note…" style="width:100%;box-sizing:border-box;font-size:12px;padding:6px;border:1px solid var(--border);border-radius:5px"></textarea>
-            <div style="display:flex;justify-content:flex-end;margin-top:6px">
-              <button type="button" class="btn primary sm" id="btn-drawer-add-note">${icon('plus', 12)} Add note</button>
-            </div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            ${notes.map(n => `
-              <div style="border:1px solid var(--border);border-radius:6px;padding:9px 10px;background:var(--surface)">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
-                  <b style="font-size:12px">${esc(n.category)}</b>
-                  <span class="chip ${n.visibility === 'Restricted' ? 'red' : 'blue'}" style="font-size:10px">${esc(n.visibility)}</span>
-                </div>
-                <p style="margin:0 0 4px;font-size:12px;line-height:1.4;color:var(--text)">${esc(n.text)}</p>
-                <small style="color:var(--muted)">${esc(n.author)} · ${esc(n.date)}</small>
-              </div>
-            `).join('')}
-          </div>
-        ` : actTab === 'timeline' ? `
-          <div class="timeline">
-            ${events.map(e => `
-              <div class="ev" style="--c:${TP.TONES[e.tone] || TP.TONES.blue}">
-                <b>${esc(e.text)}</b>
-                <small>${esc(e.actor)} · ${esc(e.dateLabel)}</small>
-              </div>
-            `).join('')}
-          </div>
-        ` : `
-          <div style="margin-bottom:12px">
-            <b style="font-size:12px;display:block;margin-bottom:6px">Policy &amp; Validation Rules</b>
-            <div class="cl-list" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-              ${val.map(v => `
-                <div class="cl-row" style="padding:7px 10px">
-                  <div class="cl-left">
-                    <span class="cl-ico ${v.status === 'Pass' ? 'done' : 'warn'}">${icon(v.status === 'Pass' ? 'check' : 'alert', 11)}</span>
-                    <div class="cl-main">
-                      <div class="cl-title" style="font-size:12px">${esc(v.rule)}</div>
-                      <div class="cl-detail">${esc(v.note)}</div>
-                    </div>
-                  </div>
-                  <span class="chip ${v.status === 'Pass' ? 'green' : 'amber'}" style="font-size:10px">${esc(v.status)}</span>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          <div>
-            <b style="font-size:12px;display:block;margin-bottom:6px">Claim Screening Flags</b>
-            <div class="cl-list" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-              ${flags.map(f => `
-                <div class="cl-row" style="padding:7px 10px">
-                  <div class="cl-main">
-                    <div class="cl-title" style="font-size:12px">${esc(f.label)}</div>
-                  </div>
-                  <span class="chip ${f.tone}" style="font-size:10.5px">${esc(f.value)}</span>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-
-        return `
-          <div class="drawer-h">
-            <div class="ico-tile" style="--c:#2563eb">${icon('activity', 16)}</div>
-            <div class="grow">
-              <h3 style="margin:0;font-size:14px">Activity &middot; ${esc(c.id)}</h3>
-              <div style="font-size:11px;color:var(--muted)">Notes, chronological timeline &amp; policy validation checks</div>
-            </div>
-            <button type="button" class="icon-btn" data-act="close" aria-label="Close activity drawer">${icon('x', 18)}</button>
-          </div>
-          <div class="act-drawer-tabs" role="tablist">
-            <button type="button" class="act-dtab ${actTab === 'notes' ? 'on' : ''}" data-dtab="notes">Notes (${notes.length})</button>
-            <button type="button" class="act-dtab ${actTab === 'timeline' ? 'on' : ''}" data-dtab="timeline">Timeline (${events.length})</button>
-            <button type="button" class="act-dtab ${actTab === 'checks' ? 'on' : ''}" data-dtab="checks">Checks (${val.length})</button>
-          </div>
-          <div class="drawer-b">${innerBody}</div>
-        `;
-      };
-
-      const mountDrawer = () => {
-        TP.openDrawer(buildDrawerHtml());
-        const dr = document.getElementById('drawer');
-        if (!dr) return;
-        dr.querySelectorAll('.act-dtab').forEach(btn => {
-          btn.onclick = () => {
-            actTab = btn.dataset.dtab;
-            mountDrawer();
-          };
-        });
-        const addBtn = dr.querySelector('#btn-drawer-add-note');
-        if (addBtn) {
-          addBtn.onclick = () => {
-            const cat = (dr.querySelector('#drawer-note-cat') || {}).value || 'General Note';
-            const vis = (dr.querySelector('#drawer-note-vis') || {}).value || 'Internal';
-            const txt = ((dr.querySelector('#drawer-note-text') || {}).value || '').trim();
-            if (!txt) { TP.toast('Please enter a note before saving', 'alert'); return; }
-            c.internalNotes = c.internalNotes || [];
-            c.internalNotes.unshift({
-              id: 'NOTE-' + String(c.internalNotes.length + 1).padStart(2, '0'),
-              category: cat,
-              text: txt,
-              author: p.user.name + ' (' + p.role + ')',
-              date: TP.fmtDate(new Date()),
-              visibility: vis
-            });
-            TP.addAudit(c, p.name, 'Internal Note Added (' + cat + ')', txt);
-            const cntChip = document.getElementById('activity-count-chip');
-            if (cntChip) cntChip.textContent = String(getActivityCount());
-            TP.toast('Note saved to claim activity', 'check');
-            mountDrawer();
-          };
-        }
-      };
-
-      mountDrawer();
-    };
-
-    /* ----------------------------------------------------------
-       Event Binding & Modals
+       Event Binding & Side Panels
        ---------------------------------------------------------- */
     const after = (root) => {
       const updateClaim360ScrollHeight = () => {
@@ -1104,6 +1231,156 @@ Motor TP Claims Department</textarea>
         scrollBody.style.maxHeight = scrollH + 'px';
       };
 
+      const bindSidePanels = () => {
+        const actSlot = root.querySelector('#c360-activity-slot');
+        const docsSlot = root.querySelector('#c360-docs-slot');
+
+        if (actSlot) {
+          const closeAct = actSlot.querySelector('#btn-close-activity-panel');
+          if (closeAct) {
+            closeAct.onclick = () => {
+              actPanelOpen = false;
+              renderSidePanels();
+            };
+          }
+          actSlot.querySelectorAll('[data-act-tab]').forEach(btn => {
+            btn.onclick = () => {
+              actPanelTab = btn.dataset.actTab === 'timeline' ? 'timeline' : 'remarks';
+              renderSidePanels();
+            };
+          });
+          const addRemBtn = actSlot.querySelector('#btn-act-add-remark');
+          if (addRemBtn) {
+            addRemBtn.onclick = () => {
+              const cat = (actSlot.querySelector('#act-remark-cat') || {}).value || 'General Note';
+              const vis = (actSlot.querySelector('#act-remark-vis') || {}).value || 'Internal';
+              const txt = ((actSlot.querySelector('#act-remark-text') || {}).value || '').trim();
+              if (!txt) { TP.toast('Please enter a remark before saving', 'alert'); return; }
+              c.internalNotes = c.internalNotes || [];
+              c.internalNotes.unshift({
+                id: 'NOTE-' + String(c.internalNotes.length + 1).padStart(2, '0'),
+                category: cat,
+                text: txt,
+                author: p.user.name + ' (' + p.role + ')',
+                date: TP.fmtDate(new Date()),
+                visibility: vis
+              });
+              TP.addAudit(c, p.name, 'Remark Added (' + cat + ')', txt);
+              TP.toast('Remark added to claim activity', 'check');
+              renderSidePanels();
+            };
+          }
+        }
+
+        if (docsSlot) {
+          const closeDocs = docsSlot.querySelector('#btn-close-docs-panel');
+          if (closeDocs) {
+            closeDocs.onclick = () => {
+              docsPanelOpen = false;
+              renderSidePanels();
+            };
+          }
+          const panelUpBtn = docsSlot.querySelector('#btn-docs-panel-upload');
+          if (panelUpBtn && !panelUpBtn.disabled) {
+            panelUpBtn.onclick = () => openUploadDocModal(selectedDocCat !== 'All' ? selectedDocCat : undefined);
+          }
+          const catUpBtn = docsSlot.querySelector('#btn-docs-panel-upload-cat');
+          if (catUpBtn && !catUpBtn.disabled) {
+            catUpBtn.onclick = () => openUploadDocModal(catUpBtn.dataset.cat);
+          }
+          const catSel = docsSlot.querySelector('#docs-panel-cat');
+          if (catSel) {
+            catSel.onchange = () => {
+              selectedDocCat = catSel.value || 'All';
+              const allDocs = c.allDocuments || [];
+              const match = selectedDocCat === 'All' ? allDocs : allDocs.filter(d => d.category === selectedDocCat);
+              if (match.length && !match.some(d => d.id === selectedDocId)) {
+                selectedDocId = match[0].id;
+              }
+              renderSidePanels();
+            };
+          }
+          const docSel = docsSlot.querySelector('#docs-panel-doc');
+          if (docSel) {
+            docSel.onchange = () => {
+              selectedDocId = docSel.value || '';
+              renderSidePanels();
+            };
+          }
+          const verBtn = docsSlot.querySelector('#btn-docs-panel-verify');
+          if (verBtn && !verBtn.disabled) {
+            verBtn.onclick = () => {
+              const target = (c.allDocuments || []).find(d => d.id === selectedDocId);
+              if (!target) return;
+              target.status = 'Verified';
+              target.verifiedBy = p.user.name;
+              TP.addAudit(c, p.name, 'Document Verified', target.name);
+              TP.toast('Document verified', 'check');
+              if (tab === 'documents') refreshPane('documents');
+              else renderSidePanels();
+            };
+          }
+          const unrBtn = docsSlot.querySelector('#btn-docs-panel-unreadable');
+          if (unrBtn && !unrBtn.disabled) {
+            unrBtn.onclick = () => {
+              const target = (c.allDocuments || []).find(d => d.id === selectedDocId);
+              if (!target) return;
+              target.status = 'Unreadable / Defective';
+              TP.addAudit(c, p.name, 'Document Marked Unreadable', target.name);
+              TP.toast('Marked unreadable', 'alert');
+              if (tab === 'documents') refreshPane('documents');
+              else renderSidePanels();
+            };
+          }
+          const zoomOut = docsSlot.querySelector('#btn-doc-zoom-out');
+          const zoomIn = docsSlot.querySelector('#btn-doc-zoom-in');
+          const zoomReset = docsSlot.querySelector('#btn-doc-zoom-reset');
+          if (zoomOut) zoomOut.onclick = () => { docZoom = Math.max(70, docZoom - 15); renderSidePanels(); };
+          if (zoomIn) zoomIn.onclick = () => { docZoom = Math.min(160, docZoom + 15); renderSidePanels(); };
+          if (zoomReset) zoomReset.onclick = () => { docZoom = 100; renderSidePanels(); };
+
+          const saveAnno = docsSlot.querySelector('#btn-docs-panel-save-anno');
+          if (saveAnno) {
+            saveAnno.onclick = () => {
+              const target = (c.allDocuments || []).find(d => d.id === selectedDocId);
+              const inp = docsSlot.querySelector('#docs-panel-anno-input');
+              const txt = ((inp && inp.value) || '').trim();
+              if (!target || !txt) { TP.toast('Enter annotation text before saving', 'alert'); return; }
+              target.annotations = target.annotations || [];
+              target.annotations.push({ text: txt, author: p.user.name, date: TP.fmtDate(new Date()) });
+              TP.toast('Annotation saved', 'check');
+              if (tab === 'documents') refreshPane('documents');
+              else renderSidePanels();
+            };
+          }
+        }
+      };
+
+      const renderSidePanels = () => {
+        const ws = root.querySelector('#claim-360-workspace');
+        const actSlot = root.querySelector('#c360-activity-slot');
+        const docsSlot = root.querySelector('#c360-docs-slot');
+        if (actSlot) actSlot.innerHTML = renderActivityPanelHtml();
+        if (docsSlot) docsSlot.innerHTML = renderDocsPanelHtml();
+        if (ws) ws.classList.toggle('has-side-panels', !!(actPanelOpen || docsPanelOpen));
+
+        const actBtn = root.querySelector('#btn-open-activity');
+        if (actBtn) {
+          actBtn.classList.toggle('on', actPanelOpen);
+          actBtn.setAttribute('aria-expanded', actPanelOpen ? 'true' : 'false');
+        }
+        const docsBtn = root.querySelector('#btn-open-docs-panel');
+        if (docsBtn) {
+          docsBtn.classList.toggle('on', docsPanelOpen);
+          docsBtn.setAttribute('aria-expanded', docsPanelOpen ? 'true' : 'false');
+        }
+        const cntChip = root.querySelector('#activity-count-chip');
+        if (cntChip) cntChip.textContent = String(getActivityCount());
+
+        bindSidePanels();
+        updateClaim360ScrollHeight();
+      };
+
       const refreshPane = (targetTab) => {
         if (targetTab) tab = targetTab;
         const stepBtn = root.querySelector('#ctab-step-btn');
@@ -1114,9 +1391,9 @@ Motor TP Claims Department</textarea>
         const cntChip = root.querySelector('#activity-count-chip');
         if (cntChip) cntChip.textContent = String(getActivityCount());
         bind();
+        renderSidePanels();
         const sb = root.querySelector('#claim-360-scroll-body');
         if (sb) sb.scrollTop = 0;
-        updateClaim360ScrollHeight();
       };
 
       const openUploadDocModal = (defaultCat) => {
@@ -1169,9 +1446,10 @@ Motor TP Claims Department</textarea>
             const cat = document.getElementById('mdoc-cat').value;
             const name = (document.getElementById('mdoc-name').value || '').trim() || (cat + ' Document');
             const remarks = (document.getElementById('mdoc-remarks').value || '').trim() || 'Uploaded to document vault';
+            const newId = 'DOC-' + Date.now().toString().slice(-4);
             c.allDocuments = c.allDocuments || [];
             c.allDocuments.unshift({
-              id: 'DOC-' + Date.now().toString().slice(-4),
+              id: newId,
               name,
               category: cat,
               uploadedBy: p.user.name,
@@ -1183,9 +1461,11 @@ Motor TP Claims Department</textarea>
               remarks,
               annotations: []
             });
+            selectedDocCat = 'All';
+            selectedDocId = newId;
             TP.closeAll();
             TP.toast('Document "' + name + '" uploaded', 'check');
-            refreshPane('documents');
+            refreshPane(tab);
           };
         }
       };
@@ -1213,13 +1493,44 @@ Motor TP Claims Department</textarea>
           };
         }
 
-        // Right-side Tab bar tools: Upload & Activity drawer
+        // Right-side Tab bar tools: Upload, View Documents panel & Activity panel
         const barUpload = root.querySelector('#btn-bar-upload');
-        if (barUpload) barUpload.onclick = () => openUploadDocModal();
+        if (barUpload && !barUpload.disabled) barUpload.onclick = () => openUploadDocModal();
+        const docsPanelBtn = root.querySelector('#btn-open-docs-panel');
+        if (docsPanelBtn) {
+          docsPanelBtn.onclick = () => {
+            docsPanelOpen = !docsPanelOpen;
+            if (docsPanelOpen && !selectedDocId) {
+              selectedDocId = ((c.allDocuments || [])[0] || {}).id || '';
+            }
+            renderSidePanels();
+          };
+        }
         const actBtn = root.querySelector('#btn-open-activity');
-        if (actBtn) actBtn.onclick = () => openActivityDrawer('notes');
+        if (actBtn) {
+          actBtn.onclick = () => {
+            actPanelOpen = !actPanelOpen;
+            renderSidePanels();
+          };
+        }
         root.querySelectorAll('[data-open-activity]').forEach(btn => {
-          btn.onclick = () => openActivityDrawer(btn.dataset.openActivity || 'checks');
+          btn.onclick = () => {
+            const req = btn.dataset.openActivity;
+            if (req === 'checks') {
+              actPanelOpen = true;
+              actPanelTab = 'timeline';
+              if (viewingStepIdx !== 0 || tab !== 'step') {
+                viewingStepIdx = 0;
+                refreshPane('step');
+              } else {
+                renderSidePanels();
+              }
+            } else {
+              actPanelOpen = true;
+              actPanelTab = req === 'timeline' ? 'timeline' : 'remarks';
+              renderSidePanels();
+            }
+          };
         });
 
         // 5-Step Dark Navy Rail Navigation (Section A)
@@ -1752,6 +2063,7 @@ Motor TP Claims Department</textarea>
             c.investigatorAppointment = c.investigatorAppointment || {};
             c.investigatorAppointment.confirmed = true;
             c.investigatorAppointment.status = 'Confirmed';
+            TP.addAudit(c, p.name, 'Investigator Appointment Confirmed (#110)', c.investigatorAppointment.agency || 'Southern Motor Investigations');
             TP.toast('Investigator appointment confirmed. Liability assessment unlocked.', 'check');
             TP.route();
           };
@@ -1771,21 +2083,27 @@ Motor TP Claims Department</textarea>
         if (btnEditVic) {
           btnEditVic.onclick = () => {
             TP.openModal(`
-              <div class="modal-h"><div class="ico-tile" style="--c:#2563eb">${icon('edit', 18)}</div><h3>Edit Victim / Claimant</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button></div>
+              <div class="modal-h"><div class="ico-tile" style="--c:#2563eb">${icon('edit', 18)}</div><h3>Edit Victim / Claimant Particulars</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button></div>
               <div class="modal-b"><div class="form">
-                <div class="field"><label>Name</label><input type="text" id="mvic-name" value="${esc(c.claimant)}"></div>
-                <div class="field"><label>Age</label><input type="number" id="mvic-age" value="${c.age}"></div>
-                <div class="field"><label>Gender</label><select id="mvic-gender"><option value="Male" ${c.gender === 'Male' ? 'selected' : ''}>Male</option><option value="Female" ${c.gender === 'Female' ? 'selected' : ''}>Female</option></select></div>
-                <div class="field"><label>Counsel</label><input type="text" id="mvic-adv" value="${esc(c.advocate || '')}"></div>
+                <div class="field"><label for="mvic-name">Full Name</label><input type="text" id="mvic-name" value="${esc(c.claimant)}"></div>
+                <div class="field"><label for="mvic-age">Age</label><input type="number" id="mvic-age" value="${c.age || ''}" placeholder="Not captured"></div>
+                <div class="field"><label for="mvic-gender">Gender</label><select id="mvic-gender"><option value="Male" ${c.gender === 'Male' ? 'selected' : ''}>Male</option><option value="Female" ${c.gender === 'Female' ? 'selected' : ''}>Female</option><option value="Other" ${c.gender === 'Other' ? 'selected' : ''}>Other</option></select></div>
+                <div class="field"><label for="mvic-occ">Occupation</label><input type="text" id="mvic-occ" value="${esc(c.occupation || '')}" placeholder="Not captured"></div>
+                <div class="field"><label for="mvic-inc">Monthly Income (₹)</label><input type="number" id="mvic-inc" value="${c.monthlyIncome || ''}" placeholder="Not captured"></div>
+                <div class="field"><label for="mvic-adv">Legal Counsel</label><input type="text" id="mvic-adv" value="${esc(c.advocate || '')}" placeholder="Not captured"></div>
               </div></div>
               <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="btn-save-victim">Save</button></div>
             `);
             document.getElementById('btn-save-victim').onclick = () => {
               c.claimant = (document.getElementById('mvic-name').value || '').trim() || c.claimant;
-              c.age = parseInt(document.getElementById('mvic-age').value, 10) || c.age;
+              const ageVal = parseInt(document.getElementById('mvic-age').value, 10);
+              if (ageVal) c.age = ageVal;
               c.gender = document.getElementById('mvic-gender').value;
-              c.advocate = (document.getElementById('mvic-adv').value || '').trim() || c.advocate;
-              TP.closeAll(); TP.toast('Victim updated', 'check'); refreshPane('step');
+              c.occupation = (document.getElementById('mvic-occ').value || '').trim() || null;
+              const incVal = parseFloat(document.getElementById('mvic-inc').value);
+              c.monthlyIncome = incVal > 0 ? incVal : null;
+              c.advocate = (document.getElementById('mvic-adv').value || '').trim() || null;
+              TP.closeAll(); TP.toast('Victim particulars updated', 'check'); refreshPane('step');
             };
           };
         }
@@ -1796,14 +2114,24 @@ Motor TP Claims Department</textarea>
             TP.openModal(`
               <div class="modal-h"><div class="ico-tile" style="--c:#2563eb">${icon('edit', 18)}</div><h3>Edit Driver Particulars</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button></div>
               <div class="modal-b"><div class="form">
-                <div class="field"><label>Driver Name</label><input type="text" id="mdri-name" value="${esc(c.driver || '')}"></div>
-                <div class="field"><label>DL Number</label><input type="text" id="mdri-dl" value="${esc(c.driverDl || '')}"></div>
+                <div class="field"><label for="mdri-name">Driver Name</label><input type="text" id="mdri-name" value="${esc(c.driver || '')}" placeholder="Not captured"></div>
+                <div class="field"><label for="mdri-dl">DL Number</label><input type="text" id="mdri-dl" value="${esc(c.driverDl || '')}" placeholder="Not captured"></div>
+                <div class="field full"><label for="mdri-rel">Relationship with Insured</label>
+                  <select id="mdri-rel">
+                    <option value="">Not captured</option>
+                    <option value="Paid Professional Driver" ${c.driverRelationship === 'Paid Professional Driver' ? 'selected' : ''}>Paid Professional Driver</option>
+                    <option value="Insured Self" ${c.driverRelationship === 'Insured Self' ? 'selected' : ''}>Insured Self</option>
+                    <option value="Family Member / Dependant" ${c.driverRelationship === 'Family Member / Dependant' ? 'selected' : ''}>Family Member / Dependant</option>
+                    <option value="Unauthorized Person" ${c.driverRelationship === 'Unauthorized Person' ? 'selected' : ''}>Unauthorized Person</option>
+                  </select>
+                </div>
               </div></div>
               <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="btn-save-driver">Save</button></div>
             `);
             document.getElementById('btn-save-driver').onclick = () => {
-              c.driver = (document.getElementById('mdri-name').value || '').trim() || c.driver;
-              c.driverDl = (document.getElementById('mdri-dl').value || '').trim() || c.driverDl;
+              c.driver = (document.getElementById('mdri-name').value || '').trim() || null;
+              c.driverDl = (document.getElementById('mdri-dl').value || '').trim() || null;
+              c.driverRelationship = document.getElementById('mdri-rel').value || null;
               TP.closeAll(); TP.toast('Driver details updated', 'check'); refreshPane('step');
             };
           };
@@ -1815,14 +2143,14 @@ Motor TP Claims Department</textarea>
             TP.openModal(`
               <div class="modal-h"><div class="ico-tile" style="--c:#2563eb">${icon('edit', 18)}</div><h3>Update FIR &amp; Police Station</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button></div>
               <div class="modal-b"><div class="form">
-                <div class="field"><label>FIR Number</label><input type="text" id="mfir-no" value="${esc(c.firNo || '')}"></div>
-                <div class="field"><label>Police Station</label><input type="text" id="mfir-ps" value="${esc(c.ps || '')}"></div>
+                <div class="field"><label for="mfir-no">FIR Number</label><input type="text" id="mfir-no" value="${esc(c.firNo || '')}" placeholder="Not captured"></div>
+                <div class="field"><label for="mfir-ps">Police Station</label><input type="text" id="mfir-ps" value="${esc(c.ps || '')}" placeholder="Not captured"></div>
               </div></div>
               <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="btn-save-fir">Save</button></div>
             `);
             document.getElementById('btn-save-fir').onclick = () => {
-              c.firNo = (document.getElementById('mfir-no').value || '').trim() || c.firNo;
-              c.ps = (document.getElementById('mfir-ps').value || '').trim() || c.ps;
+              c.firNo = (document.getElementById('mfir-no').value || '').trim() || null;
+              c.ps = (document.getElementById('mfir-ps').value || '').trim() || null;
               TP.closeAll(); TP.toast('FIR details updated', 'check'); refreshPane('step');
             };
           };
@@ -1831,17 +2159,26 @@ Motor TP Claims Department</textarea>
         const btnEditInj = root.querySelector('#btn-edit-injury');
         if (btnEditInj) {
           btnEditInj.onclick = () => {
+            const curHeirs = (c.legalHeirs || []).map(h => `${h.name}:${h.rel}`).join(', ');
             TP.openModal(`
-              <div class="modal-h"><div class="ico-tile" style="--c:#2563eb">${icon('edit', 18)}</div><h3>Edit Injury &amp; Hospital Details</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button></div>
+              <div class="modal-h"><div class="ico-tile" style="--c:#2563eb">${icon('edit', 18)}</div><h3>${c.loss === 'Death' ? 'Edit Legal Heirs & Hospital' : 'Edit Injury & Hospital Details'}</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button></div>
               <div class="modal-b"><div class="form">
-                <div class="field"><label>Nature of Injury</label><input type="text" id="minj-nat" value="${esc(parEx.injury.nature || '')}"></div>
-                <div class="field"><label>Hospital</label><input type="text" id="minj-hosp" value="${esc(parEx.injury.hospital || '')}"></div>
+                <div class="field"><label for="minj-nat">Nature of Injury / Loss</label><input type="text" id="minj-nat" value="${esc(parEx.injury.nature || '')}"></div>
+                <div class="field"><label for="minj-hosp">Hospital</label><input type="text" id="minj-hosp" value="${esc(c.hospital || parEx.injury.hospital || '')}" placeholder="Not captured"></div>
+                ${c.loss === 'Death' ? `<div class="field full"><label for="minj-heirs">Legal Heirs (Name:Relation, comma-separated)</label><input type="text" id="minj-heirs" value="${esc(curHeirs)}" placeholder="e.g. K. Meena:Spouse, R. Arun:Son"></div>` : ''}
               </div></div>
               <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="btn-save-inj">Save</button></div>
             `);
             document.getElementById('btn-save-inj').onclick = () => {
-              c.injuryData = Object.assign({}, parEx.injury, { nature: document.getElementById('minj-nat').value || parEx.injury.nature, hospital: document.getElementById('minj-hosp').value || null });
-              TP.closeAll(); TP.toast('Injury record saved', 'check'); refreshPane('step');
+              const hospVal = (document.getElementById('minj-hosp').value || '').trim() || null;
+              c.hospital = hospVal;
+              c.injuryData = Object.assign({}, parEx.injury, { nature: document.getElementById('minj-nat').value || parEx.injury.nature, hospital: hospVal });
+              const heirsEl = document.getElementById('minj-heirs');
+              if (heirsEl) {
+                const rawH = heirsEl.value.trim();
+                c.legalHeirs = rawH ? rawH.split(',').map(p => p.trim()).filter(Boolean).map(p => { const [n, r] = p.split(':'); return { name: (n || '').trim(), rel: (r || 'Dependant').trim() }; }) : [];
+              }
+              TP.closeAll(); TP.toast('Saved successfully', 'check'); refreshPane('step');
             };
           };
         }
@@ -1867,9 +2204,9 @@ Motor TP Claims Department</textarea>
         const btnAdmit = root.querySelector('#btn-set-liab-admit');
         const btnContest = root.querySelector('#btn-set-liab-contest');
         const btnPandr = root.querySelector('#btn-set-liab-pandr');
-        if (btnAdmit) btnAdmit.onclick = () => { c.liabilityDecision = 'Admit'; TP.toast('Liability set to Admit', 'check'); refreshPane('step'); };
-        if (btnContest) btnContest.onclick = () => { c.liabilityDecision = 'Contest'; TP.toast('Liability set to Contest', 'alert'); refreshPane('step'); };
-        if (btnPandr) btnPandr.onclick = () => { c.liabilityDecision = 'Contest with pay-and-recover'; TP.toast('Pay & Recover enabled', 'shield'); refreshPane('step'); };
+        if (btnAdmit && !btnAdmit.disabled) btnAdmit.onclick = () => { c.liabilityDecision = 'Admit'; TP.addAudit(c, p.name, 'Liability Decision Updated', 'Admit'); TP.toast('Liability set to Admit', 'check'); refreshPane('step'); };
+        if (btnContest && !btnContest.disabled) btnContest.onclick = () => { c.liabilityDecision = 'Contest'; TP.addAudit(c, p.name, 'Liability Decision Updated', 'Contest'); TP.toast('Liability set to Contest', 'alert'); refreshPane('step'); };
+        if (btnPandr && !btnPandr.disabled) btnPandr.onclick = () => { c.liabilityDecision = 'Contest with pay-and-recover'; TP.addAudit(c, p.name, 'Liability Decision Updated', 'Contest with pay-and-recover'); TP.toast('Pay & Recover enabled', 'shield'); refreshPane('step'); };
 
         // Convert Route & FastDAR Offer modals
         const btnConvRoute = root.querySelector('#btn-convert-route-modal');
@@ -1933,9 +2270,10 @@ Motor TP Claims Department</textarea>
 
         // Documents handlers
         const btnOpenDocUp = root.querySelector('#btn-open-upload-doc');
-        if (btnOpenDocUp) btnOpenDocUp.onclick = () => openUploadDocModal();
-        const btnOpenReqUp = root.querySelector('#btn-open-upload-req');
-        if (btnOpenReqUp) btnOpenReqUp.onclick = () => openUploadDocModal(btnOpenReqUp.dataset.reqCat);
+        if (btnOpenDocUp && !btnOpenDocUp.disabled) btnOpenDocUp.onclick = () => openUploadDocModal();
+        root.querySelectorAll('[data-req-cat]').forEach(btn => {
+          if (!btn.disabled) btn.onclick = () => openUploadDocModal(btn.dataset.reqCat);
+        });
 
         root.querySelectorAll('[data-action="mark-unreadable"]').forEach(btn => {
           btn.onclick = () => {
@@ -1953,35 +2291,10 @@ Motor TP Claims Department</textarea>
           btn.onclick = () => {
             const d = (c.allDocuments || []).find(x => x.id === btn.dataset.docId) || (c.allDocuments || [])[0];
             if (!d) return;
-            d.annotations = d.annotations || [];
-            TP.openModal(`
-              <div class="modal-h">
-                <div class="ico-tile" style="--c:#2563eb">${icon('file', 18)}</div>
-                <div class="grow"><h3 style="margin:0">${esc(d.name)}</h3><div style="font-size:11px;color:var(--muted)">${esc(d.category)} · ${esc(d.size)}</div></div>
-                <button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button>
-              </div>
-              <div class="modal-b" style="display:flex;gap:14px;min-height:300px">
-                <div style="flex:1;border:1px solid var(--border);border-radius:6px;padding:14px;background:var(--surface)">
-                  <h4 style="margin:0 0 8px">${esc(d.name)}</h4>
-                  <p style="font-size:12px"><b>Claim:</b> ${esc(c.id)} · <b>Vehicle:</b> ${esc(c.vehicle)}<br><b>Accident Date:</b> ${TP.fmtDate(c.accDate)} · <b>Claimant:</b> ${esc(c.claimant)}</p>
-                  <p style="font-size:12px;color:var(--muted)">${esc(d.remarks || 'Verified filing on record.')}</p>
-                </div>
-                <div style="width:240px;display:flex;flex-direction:column;gap:8px;border-left:1px solid var(--border);padding-left:12px">
-                  <b style="font-size:12px">Annotations</b>
-                  <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px">
-                    ${d.annotations.length ? d.annotations.map(a => `<div class="annotation-bubble"><b>${esc(a.author)} (${esc(a.date)}):</b><br>${esc(a.text)}</div>`).join('') : '<small style="color:var(--muted)">No annotations yet.</small>'}
-                  </div>
-                  <input type="text" id="modal-anno-input" placeholder="Add annotation…" style="font-size:11.5px;padding:6px;border:1px solid var(--border);border-radius:4px">
-                  <button type="button" class="btn sm primary" id="btn-modal-save-anno">${icon('check', 12)} Save Annotation</button>
-                </div>
-              </div>
-            `);
-            document.getElementById('btn-modal-save-anno').onclick = () => {
-              const txt = (document.getElementById('modal-anno-input').value || '').trim();
-              if (!txt) return;
-              d.annotations.push({ text: txt, author: p.user.name, date: TP.fmtDate(new Date()) });
-              TP.closeAll(); TP.toast('Annotation saved', 'check'); refreshPane('documents');
-            };
+            selectedDocCat = 'All';
+            selectedDocId = d.id;
+            docsPanelOpen = true;
+            renderSidePanels();
           };
         });
 
@@ -2087,6 +2400,7 @@ Motor TP Claims Department</textarea>
       };
 
       bind();
+      bindSidePanels();
       setTimeout(updateClaim360ScrollHeight, 0);
       if (TP._claim360Resize) window.removeEventListener('resize', TP._claim360Resize);
       TP._claim360Resize = updateClaim360ScrollHeight;

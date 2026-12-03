@@ -80,8 +80,8 @@
       return { title: 'Master Data & Configuration', sub: 'Click a master to maintain it', link: null, body: L.map(r => `<a class="li" href="javascript:void(0)" onclick="TP.toast('${r[0]} – opens configuration screen','settings')"><div class="ico-tile" style="--c:#64748b">${icon('database', 18)}</div><div class="grow"><b>${r[0]}</b><small>${r[1]}</small></div>${TP.chip(r[2] + ' records', '#2563eb')}${icon('chevronRight', 16)}</a>`).join('') };
     },
     reports: (p) => {
-      const L = (window.TP_CAPS || []).filter(r => r[1] === 'MIS & Reporting').slice(0, 6);
-      return { title: 'Scheduled MIS Reports', sub: 'From the MIS & Reporting catalogue', link: ['All reports', 'reports'], body: L.map(r => `<div class="li"><div class="ico-tile" style="--c:#06b6d4">${icon('chart', 18)}</div><div class="grow"><b>${esc(r[2])}</b><small>${esc(r[3])}</small></div><button class="btn sm" onclick="TP.toast('Report queued for export','download')">${icon('download', 14)} Run</button></div>`).join('') };
+      const L = (typeof TP.reportsOf === 'function' ? TP.reportsOf(p) : (window.TP_CAPS || []).filter(r => r[1] === 'MIS & Reporting')).slice(0, 6);
+      return { title: 'Scheduled MIS Reports', sub: 'From the MIS & Reporting catalogue', link: L.length ? ['All reports', 'reports'] : null, body: L.map(r => `<div class="li"><div class="ico-tile" style="--c:#06b6d4">${icon('chart', 18)}</div><div class="grow"><b>${esc(r[2])}</b><small>${esc(r[3])}</small></div><button class="btn sm" disabled title="Coming soon" style="opacity:0.65;cursor:not-allowed">Coming soon</button></div>`).join('') };
     }
   };
 
@@ -528,9 +528,13 @@
       const onTrackCount = pool.filter(x => TP.sla(x, p.slug).state === 'ok').length;
       const atRiskCount = pool.filter(x => ['risk', 'today'].includes(TP.sla(x, p.slug).state)).length;
       const breachedCount = pool.filter(x => TP.sla(x, p.slug).state === 'breached').length;
+      const dueTodayCount = pool.filter(x => TP.sla(x, p.slug).state === 'today').length;
       const invCount = pool.filter(x => x.inv || x.status === 'under_investigation').length;
+      const onHoldCount = pool.filter(x => x.onHold).length;
+      const lateIntCount = pool.filter(x => Math.round((new Date(x.initDate || x.regDate || TP.today) - new Date(x.accDate)) / 86400000) > 30).length;
+      const fraudTrigCount = pool.filter(x => x.fraudTrigger || (x.fraudReferral && x.fraudReferral.active)).length;
+      const deadlinesList = (typeof TP.deadlinesOf === 'function') ? TP.deadlinesOf() : [];
 
-      const complRate = ((onTrackCount / totalMy) * 100).toFixed(1);
       const onTrackPct = Math.round((onTrackCount / totalMy) * 100);
       const atRiskPct = Math.round((atRiskCount / totalMy) * 100);
       const breachedPct = Math.max(0, 100 - onTrackPct - atRiskPct);
@@ -560,48 +564,59 @@
         ['Settlement', 8.4, 10]
       ];
 
-      const liabQueueCnt = pool.filter(x => x.status === 'liability_assessment').length;
-      const quantQueueCnt = pool.filter(x => x.status === 'quantum_assessment').length;
-      const apprQueueCnt = pool.filter(x => x.status === 'pending_approval').length;
-      const litQueueCnt = pool.filter(x => TP.isLegalStatus(x.status)).length;
-      const missingChk = docsChecklist.filter(d => d.status !== 'Verified');
+      const urgentAlerts = TP.alertsOf(p, 4);
 
       return `
         <div class="grid kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:0">
-          <a class="kpi" href="#/p/${p.slug}/queue">
-            <div class="k-top"><div class="ico-tile" style="--c:#2563eb">${icon('briefcase', 12)}</div><span>My Open Claims</span></div>
-            <div class="k-val">${num(openCount)}</div><span class="k-tr">Active portfolio</span>
-          </a>
           <a class="kpi" href="#/p/${p.slug}/queue?pending=1">
-            <div class="k-top"><div class="ico-tile" style="--c:#f59e0b">${icon('clock', 12)}</div><span>Pending Actions</span></div>
+            <div class="k-top"><div class="ico-tile" style="--c:#f59e0b">${icon('clock', 12)}</div><span>Pending</span></div>
             <div class="k-val">${num(pendingCount)}</div><span class="k-tr">Awaiting handler step</span>
           </a>
+          <a class="kpi" href="#/p/${p.slug}/queue?sla=today">
+            <div class="k-top"><div class="ico-tile" style="--c:#8b5cf6">${icon('calendar', 12)}</div><span>Due Today</span></div>
+            <div class="k-val">${num(dueTodayCount)}</div><span class="k-tr">Scheduled today</span>
+          </a>
           <a class="kpi" href="#/p/${p.slug}/queue?sla=breached">
-            <div class="k-top"><div class="ico-tile" style="--c:#ef4444">${icon('alert', 12)}</div><span>SLA Breached</span></div>
-            <div class="k-val">${num(breachedCount)}</div><span class="k-tr">${num(atRiskCount)} at risk / today</span>
+            <div class="k-top"><div class="ico-tile" style="--c:#ef4444">${icon('alert', 12)}</div><span>Overdue</span></div>
+            <div class="k-val">${num(breachedCount)}</div><span class="k-tr">${num(atRiskCount)} at risk</span>
           </a>
           <a class="kpi" href="#/p/${p.slug}/queue?inv=1">
-            <div class="k-top"><div class="ico-tile" style="--c:#14b8a6">${icon('searchCheck', 12)}</div><span>Investigations</span></div>
+            <div class="k-top"><div class="ico-tile" style="--c:#14b8a6">${icon('searchCheck', 12)}</div><span>Active Investigations</span></div>
             <div class="k-val">${num(invCount)}</div><span class="k-tr">Field &amp; IO checks</span>
+          </a>
+        </div>
+
+        <div class="grid g3" style="gap:10px;margin:0">
+          <a class="kpi" href="#/p/${p.slug}/queue?view=hold" style="padding:10px 12px">
+            <div class="k-top"><div class="ico-tile" style="--c:#d97706">${icon('pause', 12)}</div><span>On hold</span></div>
+            <div class="k-val" style="font-size:18px">${num(onHoldCount)}</div>
+          </a>
+          <a class="kpi" href="#/p/${p.slug}/queue" style="padding:10px 12px">
+            <div class="k-top"><div class="ico-tile" style="--c:#f97316">${icon('clock', 12)}</div><span>Late intimations</span></div>
+            <div class="k-val" style="font-size:18px">${num(lateIntCount)}</div>
+          </a>
+          <a class="kpi" href="#/p/${p.slug}/queue" style="padding:10px 12px">
+            <div class="k-top"><div class="ico-tile" style="--c:#ef4444">${icon('shield', 12)}</div><span>Open fraud triggers</span></div>
+            <div class="k-val" style="font-size:18px">${num(fraudTrigCount)}</div>
           </a>
         </div>
 
         <div class="grid g2" style="gap:10px">
           <section class="card">
             <div class="card-h">
-              <div class="grow"><h3>${icon('calendar', 13)} Claim Ageing Distribution</h3><p>Active claim ${esc(c.id)} age: <b>${c.ageDays} days</b></p></div>
+              <div class="grow"><h3>${icon('chart', 13)} Stage Breakdown &amp; Ageing</h3><p>Active claim ${esc(c.id)} age: <b>${c.ageDays} days</b></p></div>
               <span class="chip blue">${pool.length} Claims</span>
             </div>
+            <div class="chart-area" style="margin-bottom:8px">${TP.charts.bar(stageItems)}</div>
             ${ageBuckets.map(([lbl, cnt, col]) => {
         const pct = Math.round((cnt / totalMy) * 100);
-        return `<div class="tat-row" style="margin-bottom:7px"><div class="t"><span>${lbl}</span><b>${cnt} <em style="color:var(--muted)">(${pct}%)</em></b></div><div class="bar" style="height:6px"><i style="width:${pct}%;--c:${col}"></i></div></div>`;
+        return `<div class="tat-row" style="margin-bottom:5px"><div class="t"><span>${lbl}</span><b>${cnt} <em style="color:var(--muted)">(${pct}%)</em></b></div><div class="bar" style="height:5px"><i style="width:${pct}%;--c:${col}"></i></div></div>`;
       }).join('')}
           </section>
 
           <section class="card">
             <div class="card-h">
-              <div class="grow"><h3>${icon('clock', 13)} SLA / TAT Performance</h3><p>Portfolio turnaround &amp; statutory compliance</p></div>
-              <span class="pill green">${complRate}% On Track</span>
+              <div class="grow"><h3>${icon('clock', 13)} SLA / TAT &amp; Urgent Alerts</h3><p>Portfolio turnaround &amp; SLA exceptions</p></div>
             </div>
             <div class="sla-bar" style="margin:4px 0 6px"><span style="width:${onTrackPct}%;background:#10b981"></span><span style="width:${atRiskPct}%;background:#f59e0b"></span><span style="width:${breachedPct}%;background:#ef4444"></span></div>
             <div class="sla-legend" style="margin-bottom:8px;font-size:10.5px">
@@ -614,30 +629,23 @@
         const col = ratio <= 0.85 ? '#10b981' : ratio <= 1 ? '#f59e0b' : '#ef4444';
         return `<div class="tat-row" style="margin-bottom:4px"><div class="t"><span>${l} TAT</span><b>${act}d / ${tg}d</b></div><div class="bar" style="height:5px"><i style="width:${Math.min(100, ratio * 100)}%;--c:${col}"></i></div></div>`;
       }).join('')}
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">
+              ${urgentAlerts.slice(0, 2).map(a => `<a class="alert" style="padding:6px 8px" href="#/p/${p.slug}/claim/${a.c.slug}"><div class="a-t"><b>${esc(a.c.id)}</b><span class="pill ${a.s.d <= 1 ? 'red' : 'amber'}" style="font-size:10px">${esc(a.s.label)}</span></div><p style="margin:2px 0 0;font-size:11px">${esc(a.text)}</p></a>`).join('')}
+            </div>
           </section>
 
-          <section class="card">
+          <section class="card" style="grid-column:1/-1">
             <div class="card-h">
-              <div class="grow"><h3>${icon('folder', 13)} Pending Document Analysis (${esc(c.id)})</h3><p>${verifiedDocs}/${docs.length} verified · ${unreadableDocs} unreadable</p></div>
-              <button type="button" class="btn sm" data-drawer-open="documents">View Docs</button>
+              <div class="grow"><h3>${icon('calendar', 13)} Statutory &amp; court deadlines (#230)</h3><p>MV Act, DAR 30-day statutory offer &amp; court compliance clocks</p></div>
+              <a class="btn sm" href="#/p/${p.slug}/legal">Open Legal Desk</a>
             </div>
-            ${missingChk.length ? missingChk.slice(0, 5).map(d => `
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;padding:4px 0;border-bottom:1px dashed var(--border)">
-                <span>${esc(d.name)}</span>
-                ${badgePill(d.status, d.status === 'Pending' ? '#ef4444' : '#f59e0b')}
-              </div>`).join('') : '<div style="font-size:12px;color:#059669;padding:8px 0">All statutory checklist documents verified for this claim.</div>'}
-          </section>
-
-          <section class="card">
-            <div class="card-h">
-              <div class="grow"><h3>${icon('chart', 13)} Claim Status &amp; Assessment Pipeline</h3><p>Stage counts &amp; active Liability / Quantum workload</p></div>
-            </div>
-            <div class="chart-area" style="margin-bottom:8px">${TP.charts.bar(stageItems)}</div>
-            <div class="cd-mini-kv">
-              <div><span>Liability Queue</span><b>${liabQueueCnt}</b></div>
-              <div><span>Quantum Queue</span><b>${quantQueueCnt}</b></div>
-              <div><span>Pending Approval</span><b>${apprQueueCnt}</b></div>
-              <div><span>Active Litigation</span><b>${litQueueCnt}</b></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">
+              ${deadlinesList.map(dl => `
+                <a class="li" href="#/p/${p.slug}/claim/${dl.claim.replace('/', '-')}" style="border:1px solid var(--border);border-radius:6px;padding:8px 10px">
+                  <div class="grow"><b>${esc(dl.claim)} · ${esc(dl.type)}</b><small>Scheduled: ${esc(dl.due)}</small></div>
+                  <span class="pill ${dl.chip === 'breached' ? 'red' : dl.chip === 'risk' ? 'amber' : 'blue'}" style="font-size:10px">${esc(dl.label)}</span>
+                </a>
+              `).join('')}
             </div>
           </section>
         </div>`;
@@ -761,10 +769,10 @@
         open: true,
         body: TP.ui.infoGrid([
           ['Court / Tribunal', esc(c.court || 'MACT ' + c.city)],
-          ['Case / MCOP Number', `<span class="mono">${esc(c.caseNo || 'Pending Registration')}</span>`],
+          ['Case / MCOP Number', `<span class="mono">${esc(c.caseNo || 'Not captured')}</span>`],
           ['Litigation Status', esc(TP.STATUS[c.status].label)],
-          ['Panel Advocate', esc(c.advocate || 'To be appointed')],
-          ['Next Hearing Date', c.hearing ? `<b style="color:#dc2626">${TP.fmtDate(c.hearing)}</b>` : 'Not scheduled'],
+          ['Panel Advocate', esc(c.advocate || 'Not captured')],
+          ['Next Hearing Date', c.nextHearing ? `<b style="color:#dc2626">Scheduled: ${TP.fmtDate(c.nextHearing)}</b>` : (c.hearing ? TP.fmtDate(c.hearing) : 'Not scheduled')],
           ['Pre-Litigation Offer', `₹ ${legEx.preLit.amount} L (${esc(legEx.preLit.response)})`],
           ['Interim Comp (s.140/164)', `₹ ${c.interimCompensation.amount.toLocaleString('en-IN')} (${esc(c.interimCompensation.paymentStatus)})`],
           ['Award Balance Payable', `₹ ${c.amountAdjustment.remainingPayable} L`]
@@ -863,11 +871,11 @@
               <div class="cd-meta-item"><span class="cd-meta-lbl">Make / Claim Type</span><span class="cd-meta-val">${esc(c.makeModel || c.type)}</span></div>
               <div class="cd-meta-item"><span class="cd-meta-lbl">Accident Date</span><span class="cd-meta-val">${TP.fmtDate(c.accDate)}</span></div>
               <div class="cd-meta-item"><span class="cd-meta-lbl">Loss Type</span><span class="cd-meta-val">${esc(c.loss)}</span></div>
-              <div class="cd-meta-item"><span class="cd-meta-lbl">Reserve Amount</span><span class="cd-meta-val" style="color:var(--primary)">${TP.fmtLakh(c.reserve)}</span></div>
+              <div class="cd-meta-item"><span class="cd-meta-lbl">Reserve Amount</span><span class="cd-meta-val" style="color:var(--primary)">${TP.fmtReserve(c)}</span></div>
               <div class="cd-meta-item"><span class="cd-meta-lbl">Policy Status</span><span class="cd-meta-val" style="color:${m.policyStatusTone}">${esc(m.policyStatusText)}</span></div>
-              <div class="cd-meta-item"><span class="cd-meta-lbl">Policy Number</span><span class="cd-meta-val mono">${esc(c.policy)}</span></div>
+              <div class="cd-meta-item"><span class="cd-meta-lbl">Policy Number</span><span class="cd-meta-val mono">${esc(c.policy || 'Policy not captured')}</span></div>
               <div class="cd-meta-item"><span class="cd-meta-lbl">Processing Stage</span><span class="cd-meta-val">${esc(c.stage)} · ${esc(TP.STATUS[c.status].phase)}</span></div>
-              <div class="cd-meta-item"><span class="cd-meta-lbl">Tribunal / PS</span><span class="cd-meta-val">${esc(c.litigated ? c.court : c.ps)}</span></div>
+              <div class="cd-meta-item"><span class="cd-meta-lbl">Tribunal / PS</span><span class="cd-meta-val">${esc(c.litigated ? (c.court || 'Not captured') : (c.ps || 'Not captured'))}</span></div>
             </div>
           </section>
 
@@ -1372,7 +1380,7 @@ ${TP.ui.accordion({
       icon: 'chart',
       open: true,
       body: `
-    <div class="grid g3" style="margin-bottom:0">
+    <div class="grid g2" style="margin-bottom:0">
       <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>${p.byStage ? 'Claims by Stage' : 'Claims by Status'}</h3><p>${p.byStage ? 'Current status of claims in the lifecycle' : 'Where your queue sits right now'}</p></div>
         <div class="seg" id="mode"><button class="on" data-m="bar">Bar</button><button data-m="pie">Pie</button><button data-m="donut">Donut</button></div></div>
         <div class="chart-area" id="stage-chart">${TP.charts.bar(stageItems)}</div></section>
@@ -1380,48 +1388,35 @@ ${TP.ui.accordion({
       <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>Claim Trend</h3><p>Claims registered per month</p></div>
         <select class="select" id="range"><option value="3">Last 3 Months</option><option value="6" selected>Last 6 Months</option><option value="12">Last 12 Months</option></select></div>
         <div class="chart-area" id="trend-chart"></div></section>
-
-      <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>Claims Distribution</h3></div></div>
-        <div class="dist"><div class="chart-area">${TP.charts.donutSvg(dist, num(total), 'Total Claims')}</div><div class="legend">${TP.charts.legendRows(dist, true)}</div></div></section>
     </div>`
     })}
 
 ${TP.ui.accordion({
       id: 'acc-gen-sla',
-      title: 'SLA Compliance, TAT & Urgent Alerts',
+      title: 'SLA, TAT & Urgent Alerts',
       sub: 'Statutory & internal turnaround monitoring and immediate SLA exceptions',
       icon: 'clock',
-      badge: `<span class="pill green" style="font-size:10px">${compl}% Compliant</span>`,
       open: true,
       body: `
     <div class="grid g3" style="margin-bottom:0">
-      <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>SLA Compliance & Monitoring</h3><p>Motor Third Party Statutory & Internal SLAs</p></div><span class="pill green">${compl}% Compliant</span></div>
+      <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>SLA &amp; Monitoring</h3><p>Motor Third Party Statutory &amp; Internal SLAs</p></div></div>
         <div class="sla-bar"><span style="width:${g}%;background:#10b981"></span><span style="width:${a}%;background:#f59e0b"></span><span style="width:${r}%;background:#ef4444"></span></div>
-        <div class="sla-legend"><span><i style="--c:#10b981"></i><b>${num(nG)}</b>On track</span><span><i style="--c:#f59e0b"></i><b>${num(nA)}</b>At risk</span><span><i style="--c:#ef4444"></i><b>${num(nR)}</b>Breached</span></div>
-        <div class="sla-rows"><div class="tat-row" style="margin:0"><div class="t"><span>Statutory (IRDAI / MV Act)</span><b>${(+compl + 1.4).toFixed(1)}%</b></div><div class="bar"><i style="width:${Math.min(100, +compl + 1.4)}%"></i></div></div>
-        <div class="tat-row" style="margin:0"><div class="t"><span>Internal TAT</span><b>${(+compl - 1.8).toFixed(1)}%</b></div><div class="bar"><i style="width:${+compl - 1.8}%;--c:#2563eb"></i></div></div></div></section>
+        <div class="sla-legend"><span><i style="--c:#10b981"></i><b>${num(nG)}</b>On track</span><span><i style="--c:#f59e0b"></i><b>${num(nA)}</b>At risk</span><span><i style="--c:#ef4444"></i><b>${num(nR)}</b>Breached</span></div></section>
 
       <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>TAT Analysis (Turnaround Time)</h3><p>Average resolution speeds by lifecycle phase</p></div><span class="pill blue">Avg: ${avg}</span></div>${tatHtml}</section>
 
-      <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>SLA & TAT Alerts</h3><p>Action required on critical Third Party claims</p></div><span class="pill red">${urgent} Urgent</span></div>
-        <div class="alerts">${al.map(x => `<a class="alert" href="#/p/${p.slug}/claim/${x.c.slug}"><div class="a-t"><b>${x.c.id}</b><span class="pill ${x.s.d <= 1 ? 'red' : 'amber'}" style="font-size:11px;padding:2px 8px">${x.s.d <= 1 ? x.s.label : '48h SLA'}</span></div><p>${esc(x.text)}</p></a>`).join('') || '<div class="empty">No active alerts 🎉</div>'}</div></section>
+      <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>SLA &amp; TAT Alerts</h3><p>Action required on critical Third Party claims</p></div><span class="pill red">${urgent} Urgent</span></div>
+        <div class="alerts">${al.map(x => `<a class="alert" href="#/p/${p.slug}/claim/${x.c.slug}"><div class="a-t"><b>${x.c.id}</b><span class="pill ${x.s.d <= 1 ? 'red' : 'amber'}" style="font-size:11px;padding:2px 8px">${x.s.d <= 1 ? x.s.label : '48h SLA'}</span></div><p>${esc(x.text)}</p></a>`).join('') || '<div class="empty">No active alerts</div>'}</div></section>
     </div>`
     })}
 
 ${TP.ui.accordion({
       id: 'acc-gen-scope',
-      title: `${w.title} & Requirement Scope`,
+      title: w.title,
       sub: w.sub,
       icon: 'briefcase',
       open: false,
-      body: `
-    <div class="grid g-wide" style="margin-bottom:0">
-      <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>Your Requirement Scope</h3><p>From the TP Claims Requirement Catalogue</p></div></div>
-        <div class="mini-stat"><div><b>${caps.length}</b><span>In scope</span></div><div><b>${prim.length}</b><span>Primary owner</span></div><div><b>${caps.filter(c => c.tl === 'Day 1').length}</b><span>Day-1 go-live</span></div></div>
-        <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap">${clsItems.map(c => `<span class="chip dot" style="--c:${c.color}">${c.label} · ${c.value}</span>`).join('')}</div>
-        ${topLc.map(([n, v]) => `<div class="tat-row"><div class="t"><span style="font-size:13px">${esc(n)}</span><b>${v}</b></div><div class="bar" style="height:7px"><i style="width:${v / maxLc * 100}%;--c:#2563eb"></i></div></div>`).join('')}</section>
-      <section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>${w.title}</h3><p>${w.sub}</p></div>${w.link ? `<a class="btn sm" href="#/p/${p.slug}/${w.link[1]}">${w.link[0]} ${icon('arrowRight', 14)}</a>` : ''}</div><div class="list">${w.body || '<div class="empty">Nothing here yet</div>'}</div></section>
-    </div>`
+      body: `<section class="card" style="box-shadow:none;background:var(--surface-2)"><div class="card-h"><div class="grow"><h3>${w.title}</h3><p>${w.sub}</p></div>${w.link ? `<a class="btn sm" href="#/p/${p.slug}/${w.link[1]}">${w.link[0]} ${icon('arrowRight', 14)}</a>` : ''}</div><div class="list">${w.body || '<div class="empty">Nothing here yet</div>'}</div></section>`
     })}`;
 
     const after = (root) => {

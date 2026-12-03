@@ -1,6 +1,15 @@
 /* ============================================================
    Motor TP Claims Portal – design system
+   Self-hosted Inter local binding + system font fallback
    ============================================================ */
+@font-face {
+  font-family: 'Inter';
+  src: local('Inter'), local('Inter Regular'), local('Inter Variable');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #f3f5fa;
   --surface: #ffffff;
@@ -5729,6 +5738,119 @@ table.t.legal-table {
   color: var(--primary);
 }
 
+/* Comprehensive Work Queue Table Enhancements */
+.wq-table-scroll table.wq-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 1860px;
+}
+
+.wq-table-scroll table.wq-table th,
+.wq-table-scroll table.wq-table td {
+  padding: 8px 11px;
+  vertical-align: middle;
+}
+
+.wq-table-scroll table.wq-table thead th.wq-actions-th {
+  position: sticky;
+  right: 0;
+  z-index: 30;
+  background: var(--surface-2);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.08);
+}
+
+.wq-table-scroll table.wq-table td.wq-actions-cell {
+  position: sticky;
+  right: 0;
+  z-index: 15;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 8px -4px rgba(15, 23, 42, 0.06);
+}
+
+.wq-table-scroll table.wq-table tbody tr:hover td.wq-actions-cell {
+  background: var(--surface-2);
+}
+
+.wq-table-scroll table.wq-table tbody tr.sel td.wq-actions-cell {
+  background: var(--primary-soft);
+}
+
+.wq-table-scroll table.wq-table tbody tr.wq-row-overdue {
+  background: color-mix(in srgb, #ef4444 4%, var(--surface));
+}
+
+.wq-table-scroll table.wq-table tbody tr.wq-row-overdue td.wq-actions-cell {
+  background: color-mix(in srgb, #ef4444 4%, var(--surface));
+}
+
+.wq-table-scroll table.wq-table tbody tr.wq-row-overdue:hover {
+  background: color-mix(in srgb, #ef4444 8%, var(--surface-2));
+}
+
+.wq-table-scroll table.wq-table tbody tr.wq-row-overdue:hover td.wq-actions-cell {
+  background: color-mix(in srgb, #ef4444 8%, var(--surface-2));
+}
+
+.wq-table-scroll table.wq-table tbody tr.wq-row-overdue td:first-child {
+  box-shadow: inset 3px 0 0 #ef4444;
+}
+
+.wq-claim-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.wq-overdue-tag {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ef4444;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.wq-reg-no {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+
+.wq-make-model {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.wq-next-act-cell {
+  max-width: 220px;
+}
+
+.wq-next-act-txt {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text);
+  max-width: 205px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wq-due-val {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* Edit Work Item Page */
 .edit-wi-wrap {
   display: flex;
@@ -7377,6 +7499,28 @@ table.t.legal-table {
   border-bottom-color: var(--primary);
 }
 
+.cl-section .table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  body, .app, .main, .view {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+  .card, .cl-section {
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .card .table-wrap, .cl-section .table-wrap {
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 /* ============================================================
    Claim 360 Restructure (5-step rail, control bar, 4-tab bar, checklists, Activity drawer)
    ============================================================ */
@@ -7656,4 +7800,330 @@ table.t.legal-table {
 .act-dtab.on {
   color: var(--primary);
   border-bottom-color: var(--primary);
+}
+
+/* =========================================================
+   Claim 360 – 3-Panel Inline Workspace (Main | Activity | Documents)
+   Scoped strictly to #claim-360-workspace and .c360-side-*
+   ========================================================= */
+.app.app-claim-view .claim-360-workspace {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+.app.app-claim-view .claim-360-workspace > .claim-details-wrapper {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 320px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app.app-claim-view .claim-360-workspace.has-side-panels > .claim-details-wrapper {
+  padding-right: 12px;
+}
+
+.c360-tabbar-tools .btn.on {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: var(--primary, #2563eb);
+  font-weight: 700;
+}
+
+.c360-panel-slot {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+.c360-panel-slot:empty {
+  display: none;
+}
+
+.c360-side-panel {
+  flex: 0 0 300px;
+  width: 300px;
+  min-width: 260px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-sizing: border-box;
+  margin-left: 10px;
+}
+
+.c360-side-panel--activity {
+  flex: 0 0 295px;
+  width: 295px;
+}
+
+.c360-side-panel--docs {
+  flex: 0 0 370px;
+  width: 370px;
+}
+
+.c360-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.c360-side-head-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.c360-side-head-title h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c360-side-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.c360-side-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.c360-side-tab {
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.c360-side-tab:hover {
+  color: var(--text);
+}
+
+.c360-side-tab.on {
+  color: var(--primary, #2563eb);
+  border-bottom-color: var(--primary, #2563eb);
+}
+
+.c360-side-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+}
+
+.c360-remark-form {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+
+.c360-remark-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.c360-remark-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 10px;
+  background: var(--surface);
+}
+
+.c360-docs-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.c360-docs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.c360-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.c360-zoom-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 38px;
+  text-align: center;
+}
+
+.c360-doc-viewport {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+  padding: 10px;
+  max-height: 280px;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+
+.c360-doc-sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  transform-origin: top left;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.c360-doc-sheet-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 4px;
+}
+
+.c360-doc-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+}
+
+.c360-doc-meta-item b {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.25px;
+  color: var(--muted);
+}
+
+.c360-doc-anno-box {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 1200px) {
+  .c360-side-panel--activity {
+    flex: 0 0 265px;
+    width: 265px;
+  }
+  .c360-side-panel--docs {
+    flex: 0 0 320px;
+    width: 320px;
+  }
+}
+
+@media (max-width: 980px) {
+  .app.app-claim-view .claim-360-workspace {
+    flex-direction: column;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible;
+    gap: 12px;
+  }
+  .app.app-claim-view .claim-360-workspace > .claim-details-wrapper,
+  .app.app-claim-view .claim-360-workspace.has-side-panels > .claim-details-wrapper {
+    width: 100%;
+    min-width: 0;
+    padding-right: 0;
+    height: auto !important;
+    max-height: none !important;
+  }
+  .app.app-claim-view .claim-360-scroll-body {
+    height: auto !important;
+    max-height: none !important;
+  }
+  .c360-panel-slot {
+    width: 100%;
+    height: auto;
+    flex: none;
+  }
+  .c360-side-panel,
+  .c360-side-panel--activity,
+  .c360-side-panel--docs {
+    width: 100%;
+    flex: none;
+    height: auto;
+    max-height: 460px;
+    margin-left: 0;
+  }
+}
+
+.cl-section .table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  body, .app, .main, .view {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+  .card, .cl-section {
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .card .table-wrap, .cl-section .table-wrap {
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
 }

@@ -82,13 +82,13 @@
         href: `#/p/${p.slug}/legal`,
         active: view === 'legal'
       },
-      {
+      ...((typeof TP.reportsOf === 'function' ? TP.reportsOf(p).length > 0 : (p.slug === 'mis' || p.slug === 'claims_manager' || p.slug === 'legal_officer' || p.slug === 'finance' || p.slug === 'recovery' || p.slug === 'investigation')) ? [{
         id: 'reports',
         label: 'Reports & MIS',
         icon: 'chart',
         href: `#/p/${p.slug}/reports`,
         active: view === 'reports'
-      }
+      }] : [])
     ];
 
     const isClaimView = view === 'claim';
@@ -1402,6 +1402,7 @@
               <option ${s.loss === 'Combination' ? 'selected' : ''}>Combination</option>
             </select>
           `)}
+          ${f('nc-vcount', 'Number of Victims *', `<input id="nc-vcount" type="number" min="1" max="50" value="${(s.victims && s.victims.length) || s.victimCount || 1}" required>`)}
           ${(s.loss === 'Bodily injury' || s.loss === 'Combination') ? f('nc-serious', 'Serious / grievous injury?', `
             <select id="nc-serious">
               <option value="0" ${s.isSeriousInjury !== '1' ? 'selected' : ''}>No</option>
@@ -1569,8 +1570,8 @@
           <h4>${icon('clipboard', 15)} Police & Statutory Details</h4>
         </div>
         <div class="form">
-          ${f('nc-fir', 'FIR Number', `<input id="nc-fir" placeholder="e.g. FIR 214/2025" value="${esc(s.fir)}">`)}
-          ${f('nc-ps', 'Police Station', `<input id="nc-ps" placeholder="e.g. Adyar PS, Chennai" value="${esc(s.ps)}">`)}
+          ${f('nc-fir', (s.channel === 'e-DAR' || s.channel === 'Police FAR') ? 'FIR Number *' : 'FIR Number', `<input id="nc-fir" placeholder="e.g. FIR 214/2025" value="${esc(s.fir)}">`)}
+          ${f('nc-ps', (s.channel === 'e-DAR' || s.channel === 'Police FAR') ? 'Police Station *' : 'Police Station', `<input id="nc-ps" placeholder="e.g. Adyar PS, Chennai" value="${esc(s.ps)}">`)}
           ${f('nc-edar', 'e-DAR Reference / Ack', `<input id="nc-edar" placeholder="e.g. EDAR/TN/2025/11045" value="${esc(s.edarRef)}">`)}
 
           ${f('nc-sum', 'Court summons received?', `
@@ -2114,11 +2115,11 @@
               <div class="fnol-kv-item"><small>Action Item</small><b>Search & link policy via vehicle / insured</b></div>
               <div class="fnol-kv-item" style="grid-column:1/-1"><small>Notification Reference</small><b class="mono">${esc(s.notificationRef)} (No claim number generated)</b></div>
             ` : isNbnr ? `
-              <div class="fnol-kv-item"><small>Reserve Status</small><b style="color:var(--text-2)">Reserve: set on registration</b></div>
+              <div class="fnol-kv-item"><small>Reserve</small><b style="color:var(--text-2)">Not set (awaiting registration)</b></div>
               <div class="fnol-kv-item"><small>NBNR Reason</small><b>${esc(s.nbnrReason || 'Policy Not Found')}</b></div>
-              <div class="fnol-kv-item" style="grid-column:1/-1"><small>Policy Linkage Target</small><b>Link policy by ${fmtDMY(new Date(Date.now() + 15 * 864e5))}, owner ${esc(p.name || 'Claims Handler')}</b></div>
+              <div class="fnol-kv-item" style="grid-column:1/-1"><small>Policy Linkage Target</small><b>Scheduled link by ${fmtDMY(new Date(Date.now() + 15 * 864e5))}, owner ${esc(p.name || 'Claims Handler')}</b></div>
             ` : `
-              <div class="fnol-kv-item"><small>Allocated Reserve</small><b style="color:#059669">₹${c.reserve}.00 Lakhs</b></div>
+              <div class="fnol-kv-item"><small>Allocated Reserve</small><b style="color:var(--text-2)">${TP.fmtReserve ? TP.fmtReserve(c) : 'Not set (created on registration)'}</b></div>
               <div class="fnol-kv-item"><small>Assigned Handler</small><b>${esc(c.handler || p.name || 'Claims Handler')}</b></div>
               <div class="fnol-kv-item"><small>Current Stage</small><b>${esc(c.stage || 'Intimation')}</b></div>
               <div class="fnol-kv-item"><small>Status</small><b>${esc((c.status || 'intimated').toUpperCase())}</b></div>
@@ -2130,7 +2131,7 @@
             <div>✓ Statutory Intimation Acknowledgement dispatched to Intimator (${esc(s.intimatorName || 'Intimator')}) via SMS (${esc(s.intimatorPhone || '—')})</div>
             ${!isLinkLater && !isNbnr ? `
               <div>✓ Intimation reference ${c.id} generated and sent to Claimant</div>
-              <div>✓ Referral sent to Investigation system on registration</div>
+              <div>ℹ Investigation referral triggers automatically upon claim registration (#73)</div>
             ` : isLinkLater ? `
               <div>ℹ Record stored under Notification Bucket. Use "Link Policy" in Work Queue once policy details are known.</div>
             ` : `
@@ -2176,14 +2177,14 @@
     const isNbnr = s.policyState === 'nbnr';
     const isNotificationChannel = s.channel === 'Police FAR' || s.channel === 'e-DAR';
 
-    let primaryBtnText = `${icon('check', 16)} Intimate & Generate Claim Number`;
+    let primaryBtnText = `${icon('check', 16)} Intimate &amp; generate claim no.`;
     let primaryAct = 'fnol-submit';
 
     if (isLinkLater) {
       primaryBtnText = `${icon('file', 14)} Save as TP Notification (Link Later)`;
       primaryAct = 'fnol-save-notification';
     } else if (isNbnr) {
-      primaryBtnText = `${icon('shieldCheck', 14)} Save as NBNR Record`;
+      primaryBtnText = `${icon('shieldCheck', 14)} Save as NBNR`;
       primaryAct = 'fnol-submit';
     } else if (isNotificationChannel) {
       primaryBtnText = `${icon('file', 14)} Save as TP notification`;
@@ -2827,8 +2828,24 @@
       if (el) el.focus();
       return false;
     }
+    if ((s.channel === 'e-DAR' || s.channel === 'Police FAR') && (!(s.fir && s.fir.trim()) || !(s.ps && s.ps.trim()))) {
+      TP.toast('FIR Number and Police Station are required for ' + s.channel, 'alert');
+      const el = !(s.fir && s.fir.trim()) ? document.getElementById('nc-fir') : document.getElementById('nc-ps');
+      if (el) el.focus();
+      return false;
+    }
     if (!s.victims || s.victims.length === 0) {
       s.victims = [{ name: '', age: '', contact: '' }];
+    }
+    const vcEl = document.getElementById('nc-vcount');
+    if (vcEl) {
+      const vc = parseInt(vcEl.value, 10);
+      if (!(vc >= 1)) {
+        TP.toast('Number of victims must be at least 1', 'alert');
+        vcEl.focus();
+        return false;
+      }
+      s.victimCount = vc;
     }
     if (s.isDelay) {
       if (!s.delayExplanation || !s.delayExplanation.trim()) {

@@ -103,14 +103,32 @@
       kpis: [K('Portfolio Claims', 'file', 'cyan', 'total', 12), K('Litigated Matters', 'scale', 'indigo', 'stage:Legal', 6), K('Reserve Outstanding', 'wallet', 'purple', 'reserve', 7), K('Scheduled Reports', 'calendar', 'blue', 'num:14', 0), K('SLA Compliance', 'checkCircle', 'green', 'pct:94.2', -1), K('Avg TAT', 'clock', 'amber', 'text:14.2 d', -3)]
     },
     {
-      slug: 'system', name: 'System (Automated)', group: 'Platform', icon: 'zap', tone: 'purple', presence: 'online', cat: ['System (Automated)'], scope: 'all', byStage: true,
-      user: { name: 'Auto-Engine', title: 'Rules · Integrations · Automation' }, blurb: 'Control tower for automated allocation, validations, reserves, SLA alerts and PAS / Vahan / eCourts / bank integrations.',
-      statuses: [], widget: 'integrations', avgTat: 0.2, readonly: true,
-      kpis: [K('Auto-actions Today', 'zap', 'purple', 'num:3,482', 14), K('Rules Executed', 'settings', 'blue', 'num:18,904', 6), K('Integration Calls', 'link', 'teal', 'num:12,940', 9), K('Failed Calls', 'alert', 'red', 'num:23', -12), K('Auto-allocation Rate', 'checkCircle', 'green', 'pct:97.8', 1), K('Uptime (30d)', 'activity', 'green', 'pct:99.95', 0)]
+      slug: 'court', name: 'Court / Tribunal', group: 'Legal', icon: 'building', tone: 'indigo', presence: 'online', cat: ['Court / Tribunal'],
+      user: { name: 'MACT Registry Chennai', title: 'Tribunal Bench Desk' }, blurb: 'Logs MACT petitions, summons, consent awards, interim directions andLok Adalat listings.',
+      statuses: ['petition_received', 'ws_due', 'under_trial', 'lok_adalat', 'award_passed', 'award_compliance'], widget: 'hearings', avgTat: 12.0, legal: true, readonly: true,
+      kpis: [K('Pending Matters', 'gavel', 'indigo', 'total', 4), K('Hearings This Week', 'calendar', 'purple', 'hearingsWeek', 2), K('Consent Awards', 'checkCircle', 'green', 'status:lok_adalat', 1), K('Interim Orders', 'flag', 'amber', 'status:award_passed', 0)]
     },
     {
-      slug: 'claimant', name: 'Insured / TP Claimant', group: 'Intake', icon: 'user', tone: 'sky', presence: 'online', cat: ['Third-Party Claimant', 'Insured'],
-      user: { name: 'Arun Kumar', title: 'Self-service portal' }, blurb: 'Self-service view for the insured & third-party claimant – claim status, pending documents and payments.',
+      slug: 'police_io', name: 'Police / Investigating Officer', group: 'Intake', icon: 'shield', tone: 'teal', presence: 'online', cat: ['Police / Investigating Officer (IO)'],
+      user: { name: 'SI K. Selvaraj', title: 'Investigating Officer (Traffic)' }, blurb: 'Submits Police FAR, IAR, Detailed Accident Report (DAR Form VII) and spot panchnama records.',
+      statuses: ['intimated', 'under_investigation'], widget: 'priority', avgTat: 3.5, readonly: true,
+      kpis: [K('DAR Submissions', 'file', 'teal', 'total', 5), K('FAR Logged', 'inbox', 'blue', 'status:intimated', 2), K('Pending Police Reports', 'clock', 'amber', 'status:under_investigation', -1), K('Station Jurisdiction', 'pin', 'sky', 'text:TN Traffic', 0)]
+    },
+    {
+      slug: 'service_provider', name: 'Service Provider', group: 'Assessment', icon: 'wrench', tone: 'orange', presence: 'online', cat: ['External Expert / Assessor', 'Garage / Repairer'],
+      user: { name: 'MedLegal & Repair Partners', title: 'External Assessor / Garage' }, blurb: 'Medical boards, external technical experts and repair garages supporting disability & TPPD estimates.',
+      statuses: ['under_investigation', 'quantum_assessment'], widget: 'inspections', avgTat: 4.1, readonly: true,
+      kpis: [K('Assigned Assessments', 'wrench', 'orange', 'total', 3), K('TPPD Estimates', 'file', 'blue', 'type:Property Damage', 2), K('Avg Turnaround', 'clock', 'amber', 'text:4.1 d', 0)]
+    },
+    {
+      slug: 'insured', name: 'Insured', group: 'Intake', icon: 'user', tone: 'blue', presence: 'online', cat: ['Insured'],
+      user: { name: 'M. Ramesh (Insured)', title: 'Policyholder Portal' }, blurb: 'Intimate TP accidents, submit driver statement, owner forms (Form IV) and track cooperation status.',
+      statuses: ['intimated', 'policy_validation', 'registered', 'under_investigation', 'under_trial'], filter: c => c.n % 97 === 3, canCreate: true, widget: 'priority', avgTat: 5.0, readonly: true, createLabel: 'Intimate Claim',
+      kpis: [K('My Policies & Claims', 'file', 'blue', 'total', 0), K('Owner Forms Due', 'clipboard', 'amber', 'num:1', 0), K('Claim Status Updates', 'bell', 'sky', 'num:3', 0)]
+    },
+    {
+      slug: 'claimant', name: 'Third-Party Claimant', group: 'Intake', icon: 'user', tone: 'sky', presence: 'online', cat: ['Third-Party Claimant'],
+      user: { name: 'Arun Kumar', title: 'Claimant Self-Service' }, blurb: 'Self-service view for the third-party claimant – claim status, offer review, pending documents and payments.',
       statuses: ['intimated', 'policy_validation', 'registered', 'under_investigation', 'liability_assessment', 'quantum_assessment', 'under_trial', 'pending_approval', 'offer_made', 'payment_initiated', 'paid'], filter: c => c.n % 97 === 3, canCreate: true, widget: 'priority', avgTat: 14.2, readonly: true, createLabel: 'Intimate Claim',
       kpis: [K('My Claims', 'file', 'sky', 'total', 0), K('Documents Pending', 'download', 'amber', 'num:3', 0), K('Next Hearing', 'calendar', 'purple', 'hearingText', 0), K('Payments Received', 'banknote', 'green', 'status:paid', 0), K('Status Updates', 'bell', 'blue', 'num:5', 0), K('Support Tickets', 'headset', 'gray', 'num:1', 0)]
     }

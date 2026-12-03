@@ -70,10 +70,9 @@
       opts = { sub: 'Intimate and register a new Motor Third Party claim.' };
     }
     else if (sub === 'claim') {
-      const c = TP.byId[parts[3]];
       page = TP.pages.claim(p, parts[3], q);
       view = 'claim';
-      title = c ? ('Claim ' + c.id) : ('Claim ' + (parts[3] || '').replace('-', '/'));
+      title = 'Claim 360';
       opts = {
         railHtml: page && page.railHtml ? page.railHtml : ''
       };
