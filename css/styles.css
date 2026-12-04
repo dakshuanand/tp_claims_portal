@@ -1790,6 +1790,32 @@ a.li:hover {
   box-sizing: border-box;
 }
 
+.wq-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.wq-fixed-top .wq-tabs-bar .tabs,
+.wq-sticky-top .wq-tabs-bar .tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.wq-task-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wq-task-controls:empty {
+  display: none;
+}
+
 .wq-fixed-top .tabs,
 .wq-sticky-top .tabs {
   display: flex;
@@ -5849,6 +5875,55 @@ table.t.legal-table {
 .wq-due-val {
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* Compact Vertical Spacing for Intimated Bucket Table Only */
+.wq-table-card.wq-table-card--compact {
+  margin-bottom: 8px;
+}
+
+.wq-table-scroll.wq-table-scroll--compact {
+  min-height: 0;
+  max-height: calc(100vh - 210px);
+}
+
+.wq-table-scroll table.wq-table.wq-table--intimated {
+  min-width: 720px;
+}
+
+.wq-table-scroll table.wq-table.wq-table--intimated thead th {
+  padding: 6px 10px;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.wq-table-scroll table.wq-table.wq-table--intimated tbody td {
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  vertical-align: middle;
+}
+
+.wq-table-scroll table.wq-table.wq-table--intimated tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.wq-table-scroll table.wq-table.wq-table--intimated td .chip {
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.wq-table-scroll table.wq-table.wq-table--intimated td .btn.sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.wq-table-card.wq-table-card--compact .pager {
+  padding: 6px 12px;
+  font-size: 12px;
 }
 
 /* Edit Work Item Page */

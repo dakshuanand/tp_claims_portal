@@ -307,7 +307,10 @@
 <div class="wq-container" id="wq-container">
   <!-- Stationary Top Section: Lifecycle Filters & Filter Toolbar -->
   <div class="wq-fixed-top" id="wq-fixed-top">
-    <div class="tabs" id="tabs"></div>
+    <div class="wq-tabs-bar" id="wq-tabs-bar">
+      <div class="tabs" id="tabs"></div>
+      <div class="wq-task-controls" id="wq-task-controls"></div>
+    </div>
     <div class="toolbar" id="toolbar">
       <div class="search">${icon('search', 18)}<input id="qs" aria-label="Search claims" placeholder="Search by claim no., policy no., vehicle no., make/model, FIR no., MACT case no., claimant, court…"></div>
       ${hasMine ? `
@@ -359,23 +362,26 @@
       };
 
       const draw = () => {
+        const isIntBucket = st.view === 'intimated';
+        const scrollEl = $('#wq-table-scroll');
+        const tblEl = scrollEl && scrollEl.querySelector ? scrollEl.querySelector('table') : null;
+        const cardEl = root.querySelector ? root.querySelector('.wq-table-card') : null;
+        const taskCtrl = $('#wq-task-controls');
+        if (scrollEl && scrollEl.classList) scrollEl.classList.toggle('wq-table-scroll--compact', isIntBucket);
+        if (tblEl && tblEl.classList) tblEl.classList.toggle('wq-table--intimated', isIntBucket);
+        if (cardEl && cardEl.classList) cardEl.classList.toggle('wq-table-card--compact', isIntBucket);
+        if (taskCtrl && st.view !== 'tasks') taskCtrl.innerHTML = '';
+
         if (st.view === 'tasks') {
-          $('#thead').innerHTML = `
-            <tr>
-              <th colspan="8" style="background:var(--surface);padding:8px 12px">
-                <div style="display:flex;justify-content:space-between;align-items:center">
-                  <div style="display:flex;gap:6px">
-                    <button class="btn sm ${st.taskMode === 'list' ? 'primary' : ''}" id="task-view-list">${icon('list', 13)} List View</button>
-                    <button class="btn sm ${st.taskMode === 'calendar' ? 'primary' : ''}" id="task-view-cal">${icon('calendar', 13)} Calendar View</button>
-                  </div>
-                  <button class="btn sm primary" id="btn-create-task">${icon('plus', 13)} Create Task / Reminder</button>
-                </div>
-              </th>
-            </tr>
-            ${st.taskMode === 'list' ? `
-              <tr><th>Task ID</th><th>Claim Ref</th><th>Task Type</th><th>Due Date</th><th>Description / Instruction</th><th>Trigger Rule</th><th>Status</th><th>Action</th></tr>
-            ` : ''}
-          `;
+          if (taskCtrl) {
+            taskCtrl.innerHTML = `
+              <button type="button" class="btn sm ${st.taskMode === 'list' ? 'primary' : ''}" id="task-view-list">${icon('list', 13)} List View</button>
+              <button type="button" class="btn sm ${st.taskMode === 'calendar' ? 'primary' : ''}" id="task-view-cal">${icon('calendar', 13)} Calendar View</button>
+            `;
+          }
+          $('#thead').innerHTML = st.taskMode === 'list' ? `
+            <tr><th>Task ID</th><th>Claim Ref</th><th>Task Type</th><th>Due Date</th><th>Description / Instruction</th><th>Trigger Rule</th><th>Status</th><th>Action</th></tr>
+          ` : '';
 
           if (st.taskMode === 'calendar') {
             const today = new Date();
@@ -421,7 +427,7 @@
               </tr>
             `).join('') || `<tr><td colspan="8"><div class="empty">No tasks in diary</div></td></tr>`;
           }
-          $('#pager').innerHTML = `<span>Showing <b>${TP.tasks.length}</b> diary tasks</span>`;
+          $('#pager').innerHTML = `<span>Showing <b>${TP.tasks.length}</b> diary tasks</span><button type="button" class="btn sm primary" id="btn-create-task">${icon('plus', 13)} Create Task / Reminder</button>`;
           $('#bulk').innerHTML = '';
           drawTabs();
 
