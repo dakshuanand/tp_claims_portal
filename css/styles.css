@@ -8402,6 +8402,7 @@ table.t.legal-table {
 .cc-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 76px;
   gap: 12px;
 }
 
@@ -8409,11 +8410,16 @@ table.t.legal-table {
   display: flex;
   align-items: center;
   gap: 12px;
+  height: 76px;
+  min-height: 76px;
+  max-height: 76px;
+  min-width: 0;
   padding: 12px 14px;
   background: #ffffff;
   border: 1px solid #dce6f7;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-sizing: border-box;
   text-decoration: none;
   color: inherit;
   position: relative;
@@ -8468,7 +8474,9 @@ table.t.legal-table {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  justify-content: space-between;
+  height: 50px;
+  gap: 4px;
 }
 
 .cc-kpi-head {
@@ -8476,11 +8484,16 @@ table.t.legal-table {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
+  height: 18px;
 }
 
 .cc-kpi-label {
+  flex: 1;
+  min-width: 0;
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.25;
   color: #334155;
   white-space: nowrap;
   overflow: hidden;
@@ -8498,6 +8511,8 @@ table.t.legal-table {
   align-items: flex-end;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
+  height: 26px;
 }
 
 .cc-kpi-val {
@@ -8507,24 +8522,37 @@ table.t.legal-table {
   line-height: 1;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .cc-kpi-meta {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .cc-kpi-trend {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
+  justify-content: flex-end;
   line-height: 1.15;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .cc-kpi-trend b {
   font-size: 10.5px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .cc-kpi-trend.up b { color: #10b981; }
@@ -8533,6 +8561,10 @@ table.t.legal-table {
   font-size: 10px;
   color: #64748b;
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .cc-kpi-circle-btn {

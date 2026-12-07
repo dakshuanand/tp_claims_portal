@@ -483,7 +483,7 @@
               <div class="cc-kpi-icon-box cc-tone-${k.tone}">${icon(k.icon, 19)}</div>
               <div class="cc-kpi-body">
                 <div class="cc-kpi-head">
-                  <span class="cc-kpi-label">${esc(k.label)}</span>
+                  <span class="cc-kpi-label" title="${esc(k.label)}">${esc(k.label)}</span>
                   <span class="cc-kpi-caret" aria-hidden="true">${icon('chevronRight', 13)}</span>
                 </div>
                 <div class="cc-kpi-bottom">
@@ -542,17 +542,17 @@
                 </thead>
                 <tbody>
                   ${d.slaWatchRows.map(c => {
-                    const na = TP.nextActionOf ? TP.nextActionOf(c) : { due: TP.fmtDate(TP.addDays(TP.today, c.dueIn || 0)), isOverdue: (c.dueIn || 0) < 0 };
-                    const slaInfo = TP.sla(c, p.slug);
-                    const isOver = slaInfo.state === 'breached' || na.isOverdue;
-                    const isDueToday = slaInfo.state === 'today';
-                    const prioCls = c.priority === 'Critical' ? 'red' : c.priority === 'High' ? 'amber' : c.priority === 'Medium' ? 'blue' : 'slate';
-                    const slaBadge = isOver
-                      ? `<span class="cc-pill cc-pill-red">${icon('alert', 11)} Overdue</span>`
-                      : isDueToday
-                        ? `<span class="cc-pill cc-pill-amber">${icon('clock', 11)} Due Today</span>`
-                        : `<span class="cc-pill cc-pill-blue">${icon('clock', 11)} ${esc(slaInfo.label || 'Due in 24h')}</span>`;
-                    return `
+        const na = TP.nextActionOf ? TP.nextActionOf(c) : { due: TP.fmtDate(TP.addDays(TP.today, c.dueIn || 0)), isOverdue: (c.dueIn || 0) < 0 };
+        const slaInfo = TP.sla(c, p.slug);
+        const isOver = slaInfo.state === 'breached' || na.isOverdue;
+        const isDueToday = slaInfo.state === 'today';
+        const prioCls = c.priority === 'Critical' ? 'red' : c.priority === 'High' ? 'amber' : c.priority === 'Medium' ? 'blue' : 'slate';
+        const slaBadge = isOver
+          ? `<span class="cc-pill cc-pill-red">${icon('alert', 11)} Overdue</span>`
+          : isDueToday
+            ? `<span class="cc-pill cc-pill-amber">${icon('clock', 11)} Due Today</span>`
+            : `<span class="cc-pill cc-pill-blue">${icon('clock', 11)} ${esc(slaInfo.label || 'Due in 24h')}</span>`;
+        return `
                       <tr class="${isOver ? 'is-overdue-row' : ''}">
                         <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
                         <td class="cc-claimant-cell">${esc(c.claimant)}</td>
@@ -560,7 +560,7 @@
                         <td class="cc-date-cell">${esc(fmtPrettyDate(na.due))}</td>
                         <td>${slaBadge}</td>
                       </tr>`;
-                  }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px">No urgent SLA claims at this time.</td></tr>'}
+      }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:14px">No urgent SLA claims at this time.</td></tr>'}
                 </tbody>
               </table>
             </div>
