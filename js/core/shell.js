@@ -25,11 +25,13 @@
 
   TP.shell = (p, view, title, content, opts) => {
     opts = opts || {};
-    const href = (v) => '#/p/' + p.slug + (v ? '/' + v : '');
-    const qn = TP.scopeOf(p).filter(c => p.scope === 'all' ? c.pending : true).length;
-    const al = TP.alertsOf(p, 3);
     const q = opts.q || {};
     const stage = (q.stage || '').toLowerCase();
+    const statusQ = (q.status || '').toLowerCase();
+    const qn = p.slug === 'claims_handler'
+      ? TP.scopeOf(p).filter(c => (typeof TP.ownerOf === 'function' ? TP.ownerOf(c, p) === p.user.name : c.handler === p.user.name)).length
+      : TP.scopeOf(p).filter(c => p.scope === 'all' ? c.pending : true).length;
+    const al = TP.alertsOf(p, 3);
 
     // Availability status
     const PRESENCE_STATUSES = [
@@ -42,7 +44,16 @@
     try { savedPresence = localStorage.getItem('tp-user-presence') || 'online'; } catch (e) { }
     const currPresence = PRESENCE_STATUSES.find(s => s.id === savedPresence) || PRESENCE_STATUSES[0];
 
-    // Primary Sidebar Navigation Items (all main modules directly visible in sidebar)
+    const isInvNav = view === 'queue' && stage === 'investigation';
+    const isLiabNav = view === 'queue' && (statusQ.includes('liability_assessment') || statusQ.includes('quantum_assessment'));
+    const isSettleNav = view === 'queue' && stage === 'settlement';
+    const isBaseQueue = view === 'queue' && !isInvNav && !isLiabNav && !isSettleNav;
+
+    const showReports = typeof TP.reportsOf === 'function'
+      ? TP.reportsOf(p).length > 0
+      : (p.slug === 'mis' || p.slug === 'claims_manager' || p.slug === 'legal_officer' || p.slug === 'finance' || p.slug === 'recovery' || p.slug === 'investigation');
+
+    // Primary Sidebar Navigation Items matching Motor TP Claims Handler reference
     const navItems = [
       {
         id: 'dashboard',
@@ -51,23 +62,23 @@
         href: `#/p/${p.slug}`,
         active: view === 'dashboard'
       },
+      {
+        id: 'queue',
+        label: p.slug === 'claims_handler' ? 'My Work Queue' : 'Work Queue',
+        icon: 'clipboard',
+        href: `#/p/${p.slug}/queue`,
+        badge: qn,
+        active: isBaseQueue
+      },
       ...(p.canCreate ? [{
         id: 'new-claim',
         label: p.createLabel || 'New Claim',
-        icon: 'filePlus',
+        icon: 'plus',
         href: 'javascript:void(0)',
         act: 'new-claim',
         cls: 'nav-new-claim',
         active: view === 'intimation'
       }] : []),
-      {
-        id: 'queue',
-        label: 'Work Queue',
-        icon: 'clipboard',
-        href: `#/p/${p.slug}/queue`,
-        badge: qn,
-        active: view === 'queue'
-      },
       {
         id: 'claims',
         label: 'All Claims',
@@ -76,13 +87,34 @@
         active: view === 'claims' || view === 'claim'
       },
       {
+        id: 'investigation',
+        label: 'Investigation',
+        icon: 'search',
+        href: `#/p/${p.slug}/queue?stage=Investigation`,
+        active: isInvNav
+      },
+      {
+        id: 'liability-quantum',
+        label: 'Liability & Quantum',
+        icon: 'scale',
+        href: `#/p/${p.slug}/queue?status=liability_assessment,quantum_assessment`,
+        active: isLiabNav
+      },
+      {
         id: 'legal',
         label: 'Legal & Litigation',
         icon: 'gavel',
         href: `#/p/${p.slug}/legal`,
         active: view === 'legal'
       },
-      ...((typeof TP.reportsOf === 'function' ? TP.reportsOf(p).length > 0 : (p.slug === 'mis' || p.slug === 'claims_manager' || p.slug === 'legal_officer' || p.slug === 'finance' || p.slug === 'recovery' || p.slug === 'investigation')) ? [{
+      {
+        id: 'settlement',
+        label: 'Settlement',
+        icon: 'checkCircle',
+        href: `#/p/${p.slug}/queue?stage=Settlement`,
+        active: isSettleNav
+      },
+      ...(showReports ? [{
         id: 'reports',
         label: 'Reports & MIS',
         icon: 'chart',
@@ -92,17 +124,23 @@
     ];
 
     const isClaimView = view === 'claim';
+    const isHandlerDash = view === 'dashboard' && p.slug === 'claims_handler';
 
     return `
-<div class="app ${isClaimView ? 'app-claim-view' : (isSidebarCollapsed() ? 'sidebar-collapsed' : '')} ${dens() ? 'compact' : ''}" id="app">
+<div class="app ${isClaimView ? 'app-claim-view' : (isSidebarCollapsed() ? 'sidebar-collapsed' : '')} ${isHandlerDash ? 'is-handler-dash' : ''} ${dens() ? 'compact' : ''}" id="app">
   ${isClaimView ? (opts.railHtml || '') : `
   <aside class="sidebar" role="navigation" aria-label="Primary navigation">
     <div class="side-brand">
-      <a class="side-brand-link" href="#/p/${p.slug}" title="Smart Claims · Motor Third Party">
-        <span class="brand-badge">${icon('shield', 18)}</span>
+      <a class="side-brand-link" href="#/p/${p.slug}" title="Motor TP Claims · Third Party Insurance Portal">
+        <span class="brand-badge brand-shield-car" aria-hidden="true">
+          <svg class="svg" width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.5 4.5 5.5v5.8c0 4.6 3.1 8.5 7.5 9.9 4.4-1.4 7.5-5.3 7.5-9.9V5.5L12 2.5Z" fill="#2563eb" fill-opacity="0.16" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M7.8 14.2v-2.4l1.1-2.3h6.2l1.1 2.3v2.4M7 14.2h10v1.5H7z" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="9.2" cy="12.7" r=".7" fill="#ffffff"/><circle cx="14.8" cy="12.7" r=".7" fill="#ffffff"/>
+          </svg>
+        </span>
         <span class="side-brand-text">
-          <span class="brand-title">Smart Claims</span>
-          <span class="side-brand-sub">Motor Third Party</span>
+          <span class="brand-title">Motor TP Claims</span>
         </span>
       </a>
       <button type="button" class="side-collapse-btn" data-act="toggle-sidebar" title="Toggle sidebar" aria-label="Toggle sidebar">
@@ -110,35 +148,40 @@
       </button>
     </div>
 
-    <div class="nav-section-lbl">Navigation</div>
     <nav class="nav">
       ${navItems.map(item => `
         <a href="${item.href}" class="${item.cls ? item.cls + ' ' : ''}${item.active ? 'active' : ''}" ${item.act ? `data-act="${item.act}"` : ''} title="${esc(item.label)}" ${item.active ? 'aria-current="page"' : ''}>
-          ${icon(item.icon, 17)}
+          ${icon(item.icon, 16)}
           <span class="lbl">${esc(item.label)}</span>
           ${item.badge !== undefined && item.badge !== null ? `<span class="count">${item.badge}</span>` : ''}
         </a>
       `).join('')}
+      <div class="nav-spacer"></div>
+      <div class="sep"></div>
+      <a href="javascript:void(0)" class="nav-settings-link" data-act="pmenu-settings" title="Settings">
+        ${icon('settings', 16)}
+        <span class="lbl">Settings</span>
+      </a>
     </nav>
   </aside>`}
 
   <div class="main-col">
     <header class="topbar">
       <div class="topbar-left">
-        ${title ? `
+        ${opts.hideTitle ? '' : title ? `
           <div class="topbar-title-wrap">
             <h1>${esc(title)}</h1>
             ${opts.sub ? `<p class="sub">${esc(opts.sub)}</p>` : ''}
           </div>
         ` : `
           <div class="topbar-title-wrap">
-            <h1>Smart Claims</h1>
-            <p class="sub">Motor Third Party Claims Portal</p>
+            <h1>Motor TP Claims</h1>
+            <p class="sub">Third Party Claims Portal</p>
           </div>
         `}
       </div>
       <div class="top-right">
-        <button type="button" class="icon-btn" data-act="search" title="Search claims (Ctrl+K)" aria-label="Search claims">${icon('search', 18)}</button>
+        <button type="button" class="icon-btn topbar-search-btn" data-act="search" title="Search claims (Ctrl+K)" aria-label="Search claims">${icon('search', 18)}</button>
         <div class="topbar-notif-wrap" style="position:relative">
           <button type="button" class="icon-btn" data-act="menu" data-menu="notif" title="Notifications" aria-label="Notifications">${icon('bell', 18)}<span class="badge">${al.length}</span></button>
           <div class="menu notif" id="m-notif"><h6>SLA &amp; TAT alerts</h6>${al.map(a => `<a class="n-item" href="#/p/${p.slug}/claim/${a.c.slug}"><div class="dot-ic" style="--c:${TP.SLA_COLOR[a.s.state]}">${icon('alert', 16)}</div><div><b>${a.c.id}</b> · ${a.s.label}<small>${esc(a.text)}</small></div></a>`).join('') || '<div class="empty">No alerts</div>'}</div>

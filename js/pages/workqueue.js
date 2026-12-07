@@ -219,7 +219,7 @@
       sel: new Set(),
       cols: { reserve: false },
       colsOpen: false,
-      taskMode: 'list' // 'list' | 'calendar'
+      taskMode: q.taskMode === 'calendar' ? 'calendar' : 'list' // 'list' | 'calendar'
     };
 
     const byStageTabs = true;

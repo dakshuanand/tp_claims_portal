@@ -36,8 +36,11 @@
     if (sub === '') {
       page = TP.pages.dashboard(p);
       view = 'dashboard';
-      title = 'Dashboard';
-      opts = { sub: 'Motor Third Party claims overview & portfolio metrics' };
+      title = p.slug === 'claims_handler' ? '' : 'Dashboard';
+      opts = {
+        sub: p.slug === 'claims_handler' ? '' : 'Motor Third Party claims overview & portfolio metrics',
+        hideTitle: p.slug === 'claims_handler'
+      };
     }
     else if (sub === 'legal') {
       page = TP.pages.legal(p, q);
@@ -85,7 +88,7 @@
     opts.q = q;
     opts.view = view;
     root.innerHTML = TP.shell(p, view, title, page.html, opts);
-    document.title = p.name + ' · ' + title + ' – Motor TP Claims';
+    document.title = p.name + ' · ' + (title || 'Dashboard') + ' – Motor TP Claims';
     window.scrollTo(0, 0);
     page.after(document.getElementById('view'));
   };
