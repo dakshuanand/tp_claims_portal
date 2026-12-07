@@ -196,19 +196,18 @@
 
       const overdueList = openClaims.filter(c => TP.sla(c, p.slug).state === 'breached');
       const dueTodayList = openClaims.filter(c => TP.sla(c, p.slug).state === 'today');
+      const myOnHoldList = myClaims.filter(c => c.onHold);
       const newIntimations = teamClaims.filter(c => c.status === 'intimated');
       const inProgressStatuses = Object.keys(TP.STATUS).filter(k => !['intimated', 'closed', 'repudiated', 'paid'].includes(k));
       const inProgressList = teamClaims.filter(c => inProgressStatuses.includes(c.status));
-      const holdOrUnassigned = teamClaims.filter(c => c.onHold || !ownerFn(c));
+      const unassignedList = teamClaims.filter(c => !ownerFn(c));
+      const teamOnHoldList = teamClaims.filter(c => c.onHold);
 
       const kpiCards = mode === 'my' ? [
         {
           id: 'cc-kpi-assigned',
           label: 'My Assigned Claims',
           value: num(pool.length),
-          trend: '↑ 5%',
-          trendSub: 'vs last week',
-          trendDir: 'up',
           icon: 'file',
           tone: 'blue',
           href: `#/p/${p.slug}/queue?view=my`
@@ -217,9 +216,6 @@
           id: 'cc-kpi-tasks',
           label: 'My Pending Tasks',
           value: num(pendingTasksList.length),
-          trend: '↑ 1%',
-          trendSub: 'vs last week',
-          trendDir: 'up',
           icon: 'checkCircle',
           tone: 'green',
           href: `#/p/${p.slug}/queue?view=tasks`
@@ -228,32 +224,31 @@
           id: 'cc-kpi-overdue',
           label: 'Overdue Claims',
           value: num(overdueList.length),
-          trend: '↓ 25%',
-          trendSub: 'vs last week',
-          trendDir: 'down',
           icon: 'alert',
-          tone: 'orange',
+          tone: 'red',
           href: `#/p/${p.slug}/queue?view=my&sla=breached`
         },
         {
           id: 'cc-kpi-today',
           label: 'Due Today',
           value: num(dueTodayList.length),
-          trend: '',
-          trendSub: 'SLA due today',
-          trendDir: 'neutral',
           icon: 'calendar',
-          tone: 'purple',
+          tone: 'orange',
           href: `#/p/${p.slug}/queue?view=my&sla=today`
+        },
+        {
+          id: 'cc-kpi-my-hold',
+          label: 'My On-Hold Claims',
+          value: num(myOnHoldList.length),
+          icon: 'pause',
+          tone: 'purple',
+          href: `#/p/${p.slug}/queue?view=hold`
         }
       ] : [
         {
           id: 'cc-kpi-open',
           label: 'Total Open Claims',
           value: num(openClaims.length),
-          trend: '↑ 4%',
-          trendSub: 'Team portfolio',
-          trendDir: 'up',
           icon: 'briefcase',
           tone: 'blue',
           href: `#/p/${p.slug}/queue?view=team`
@@ -262,9 +257,6 @@
           id: 'cc-kpi-intimated',
           label: 'New Intimations',
           value: num(newIntimations.length),
-          trend: '↑ 8%',
-          trendSub: 'Awaiting validation',
-          trendDir: 'up',
           icon: 'inbox',
           tone: 'green',
           href: `#/p/${p.slug}/queue?view=team&status=intimated`
@@ -273,20 +265,22 @@
           id: 'cc-kpi-progress',
           label: 'Claims In Progress',
           value: num(inProgressList.length),
-          trend: '',
-          trendSub: 'Active lifecycle',
-          trendDir: 'neutral',
           icon: 'activity',
-          tone: 'orange',
+          tone: 'teal',
           href: `#/p/${p.slug}/queue?view=team&stage=Investigation`
         },
         {
+          id: 'cc-kpi-unassigned',
+          label: 'Unassigned Claims',
+          value: num(unassignedList.length),
+          icon: 'user',
+          tone: 'orange',
+          href: `#/p/${p.slug}/queue?view=team`
+        },
+        {
           id: 'cc-kpi-hold',
-          label: 'Unassigned / On Hold Claims',
-          value: num(holdOrUnassigned.length),
-          trend: '↓ 12%',
-          trendSub: 'Paused / pending review',
-          trendDir: 'down',
+          label: 'On-Hold Claims',
+          value: num(teamOnHoldList.length),
           icon: 'pause',
           tone: 'purple',
           href: `#/p/${p.slug}/queue?view=hold`
@@ -476,24 +470,16 @@
       };
 
       return `
-        <!-- Row 1: 4 Equal KPI Cards -->
+        <!-- Row 1: 5 Equal Compact KPI Cards -->
         <section class="cc-kpis" id="cc-kpis" aria-label="Claims workload summary">
           ${d.kpiCards.map(k => `
-            <a class="cc-kpi cc-kpi-${k.tone}" id="${k.id}" href="${k.href}">
-              <div class="cc-kpi-icon-box cc-tone-${k.tone}">${icon(k.icon, 19)}</div>
+            <a class="cc-kpi" id="${k.id}" href="${k.href}">
+              <div class="cc-kpi-icon-box cc-tone-${k.tone}">${icon(k.icon, 17)}</div>
               <div class="cc-kpi-body">
-                <div class="cc-kpi-head">
-                  <span class="cc-kpi-label" title="${esc(k.label)}">${esc(k.label)}</span>
-                  <span class="cc-kpi-caret" aria-hidden="true">${icon('chevronRight', 13)}</span>
-                </div>
-                <div class="cc-kpi-bottom">
-                  <span class="cc-kpi-val">${esc(k.value)}</span>
-                  <span class="cc-kpi-meta">
-                    ${k.trend ? `<span class="cc-kpi-trend ${k.trendDir}"><b>${esc(k.trend)}</b> <small>${esc(k.trendSub)}</small></span>` : `<span class="cc-kpi-trend neutral"><small>${esc(k.trendSub)}</small></span>`}
-                    <span class="cc-kpi-circle-btn" aria-hidden="true">${icon('chevronRight', 11)}</span>
-                  </span>
-                </div>
+                <span class="cc-kpi-label" title="${esc(k.label)}">${esc(k.label)}</span>
+                <span class="cc-kpi-val">${esc(k.value)}</span>
               </div>
+              <span class="cc-kpi-caret" aria-hidden="true">${icon('chevronRight', 15)}</span>
             </a>
           `).join('')}
         </section>

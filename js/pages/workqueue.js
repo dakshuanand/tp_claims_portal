@@ -744,114 +744,201 @@
         }
       };
       const openReassignClaimModal = (c) => {
-        const currentAssigneeName = c.handler || p.user.name || 'Dakshata A A';
+        const currentAssigneeName = c.handler || 'Unassigned';
         const todayStr = new Date().toISOString().slice(0, 10);
+        const meName = (p.user && p.user.name) || 'Dakshata A A';
+        const meEmp = TP.EMPLOYEES.find(x => x.name.toLowerCase() === meName.toLowerCase()) || TP.EMPLOYEES[0];
+
+        let savedPresence = 'online';
+        try { savedPresence = localStorage.getItem('tp-user-presence') || 'online'; } catch (e) { }
+        const personaPresenceByName = {};
+        (TP.PERSONAS || []).forEach(pr => {
+          if (pr.user && pr.user.name) personaPresenceByName[pr.user.name.toLowerCase()] = pr.presence || 'online';
+        });
+        const isEmployeeOnline = (emp) => {
+          const low = emp.name.toLowerCase();
+          if (low === meName.toLowerCase()) return savedPresence === 'online';
+          if (personaPresenceByName[low]) return personaPresenceByName[low] === 'online';
+          return emp.dept === 'Claims Handling';
+        };
+
+        const initialsOf = (name) => (TP.initials ? TP.initials(name) : name.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase());
+
         TP.openModal(`
-          <div class="modal-h">
-            <div class="ico-tile" style="--c:#2563eb">${icon('users', 18)}</div>
-            <div>
-              <h3>Reassign Claim (${esc(c.id)})</h3>
-              <div style="font-size:11.5px;color:var(--muted)">${esc(c.claimant)} &middot; ${esc(c.loss)} &middot; Current Assignee: <b>${esc(currentAssigneeName)}</b></div>
+          <div class="ra-modal" id="ra-modal-root">
+            <div class="ra-head">
+              <div class="ra-head-text">
+                <h3>Reassign Claim (${esc(c.id)})</h3>
+                <p class="ra-sub">${esc(c.claimant)} &middot; ${esc(c.loss || c.type)} &middot; Current Assignee: <b>${esc(currentAssigneeName)}</b></p>
+              </div>
+              <button type="button" class="ra-close-btn" data-act="close" title="Close" aria-label="Close modal">${icon('x', 18)}</button>
             </div>
-            <button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 20)}</button>
-          </div>
-          <div class="modal-b">
-            <div class="form">
-              <div class="field full">
-                <label>Reassign To <span style="color:#ef4444">*</span></label>
-                <div style="position:relative;margin-bottom:6px">
-                  <input type="text" id="rw-emp-search" placeholder="Search employees by name, ID or department…" style="padding-left:28px">
-                  <span style="position:absolute;left:9px;top:9px;color:var(--muted)">${icon('search', 14)}</span>
+
+            <div class="ra-body">
+              <div class="ra-toolbar">
+                <div class="ra-search-wrap">
+                  <span class="ra-search-ico" aria-hidden="true">${icon('search', 15)}</span>
+                  <input type="text" class="ra-search-input" id="rw-emp-search" placeholder="Search by name..." autocomplete="off">
                 </div>
-                <select id="rw-emp-select" required>
-                  <option value="">-- Select Authorized Employee to Reassign --</option>
-                  ${TP.EMPLOYEES.map(emp => `
-                    <option value="${emp.id}" ${emp.name.toLowerCase() === currentAssigneeName.toLowerCase() ? 'data-is-current="1"' : ''}>
-                      ${esc(emp.name)} — ${esc(emp.role)} (${esc(emp.dept)} · ${esc(emp.id)}) ${emp.name.toLowerCase() === currentAssigneeName.toLowerCase() ? '★ [Current]' : ''}
-                    </option>`).join('')}
-                </select>
+                <button type="button" class="ra-assign-me-btn" id="rw-btn-assign-me" title="Select ${esc(meName)}">
+                  ${icon('user', 14)}
+                  <span>Assign to Me</span>
+                </button>
               </div>
-              <div class="field full" id="rw-emp-preview" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 12px">
-                <div style="display:flex;justify-content:space-between;align-items:center">
-                  <div><b id="rw-preview-name"></b><div id="rw-preview-meta" style="font-size:11px;color:var(--muted)"></div></div>
-                  <span id="rw-preview-workload" class="chip blue" style="font-size:10.5px"></span>
-                </div>
+
+              <input type="hidden" id="rw-emp-select" value="">
+
+              <div class="ra-list-box" id="rw-emp-list" role="radiogroup" aria-label="Select employee to assign">
+                ${TP.EMPLOYEES.map(emp => {
+                  const isCurrent = c.handler && emp.name.toLowerCase() === currentAssigneeName.toLowerCase();
+                  const online = isEmployeeOnline(emp);
+                  return `
+                    <label class="ra-emp-row" data-emp-id="${esc(emp.id)}" data-emp-name="${esc(emp.name.toLowerCase())}">
+                      <input type="radio" class="ra-radio" name="rw-emp-radio" value="${esc(emp.id)}">
+                      <span class="ra-avatar-wrap">
+                        <span class="ra-avatar">${esc(initialsOf(emp.name))}</span>
+                        ${online ? '<span class="ra-online-dot" title="Online"></span>' : ''}
+                      </span>
+                      <span class="ra-emp-info">
+                        <span class="ra-emp-name">${esc(emp.name)}${isCurrent ? ' <span class="ra-current-badge">Current</span>' : ''}</span>
+                        <span class="ra-emp-role">${esc(emp.role)}</span>
+                      </span>
+                      <span class="ra-emp-tasks">${num(emp.activeClaims)} assigned tasks</span>
+                    </label>`;
+                }).join('')}
+                <label class="ra-emp-row ra-unassign-row" data-emp-id="__UNASSIGN__" data-emp-name="unassign">
+                  <input type="radio" class="ra-radio" name="rw-emp-radio" value="__UNASSIGN__">
+                  <span class="ra-avatar-wrap">
+                    <span class="ra-avatar ra-avatar-unassign">${icon('user', 14)}</span>
+                  </span>
+                  <span class="ra-emp-info">
+                    <span class="ra-emp-name">Unassign</span>
+                    <span class="ra-emp-role">Clear current assignee</span>
+                  </span>
+                  <span class="ra-emp-tasks">Unassigned pool</span>
+                </label>
+                <div class="ra-empty-search" id="rw-emp-empty" style="display:none">No matching employees found.</div>
               </div>
-              <div class="field">
-                <label>Assignment Date</label>
-                <input type="date" id="rw-assign-date" value="${todayStr}">
-              </div>
-              <div class="field">
-                <label>Assignment Reason <span style="color:#ef4444">*</span></label>
-                <select id="rw-reason" required>
-                  <option value="">-- Select Reason (Required) --</option>
-                  <option value="Workload Balancing & Capacity Distribution">Workload Balancing &amp; Capacity Distribution</option>
-                  <option value="Handler Leave / Extended Absence">Handler Leave / Extended Absence</option>
-                  <option value="Jurisdiction & Tribunal Specialization">Jurisdiction &amp; Tribunal Specialization</option>
-                  <option value="Escalation / High-Value Transition (> ₹25 Lakhs)">Escalation / High-Value Transition (&gt; ₹25 Lakhs)</option>
-                  <option value="DoA Matrix Threshold Reallocation">DoA Matrix Threshold Reallocation</option>
-                  <option value="Senior Management Directive / Review">Senior Management Directive / Review</option>
-                  <option value="Investigation / Specialized Assessment Handover">Investigation / Specialized Assessment Handover</option>
-                  <option value="Other Handover">Other Handover</option>
-                </select>
-              </div>
-              <div class="field full">
-                <label>Remarks / Handover Instructions</label>
-                <textarea id="rw-remarks" rows="2" placeholder="Specific notes or pending action items for the new assignee…"></textarea>
+
+              <div class="ra-reason-block">
+                <label class="ra-reason-lbl" for="rw-reason">Reason for Assignment <span class="ra-req">*</span></label>
+                <textarea class="ra-reason-textarea" id="rw-reason" rows="3" placeholder="Explain why this claim is being reassigned..." required></textarea>
               </div>
             </div>
-          </div>
-          <div class="modal-f">
-            <button type="button" class="btn" data-act="close">Cancel</button>
-            <button type="button" class="btn primary" id="btn-submit-rw-reassign">${icon('check', 14)} Confirm Reassignment</button>
+
+            <div class="ra-foot">
+              <button type="button" class="ra-btn-cancel" data-act="close">Cancel</button>
+              <button type="button" class="ra-btn-submit" id="btn-submit-rw-reassign">${icon('check', 15)} <span>Submit Assignment</span></button>
+            </div>
           </div>
         `);
 
         const empSearch = document.getElementById('rw-emp-search');
-        const empSelect = document.getElementById('rw-emp-select');
-        const prevBox = document.getElementById('rw-emp-preview');
-        if (empSearch && empSelect) {
-          empSearch.addEventListener('input', (ev) => {
-            const q = ev.target.value.toLowerCase().trim();
-            Array.from(empSelect.options).forEach((opt, i) => {
-              if (i === 0) return;
-              opt.style.display = (!q || opt.textContent.toLowerCase().includes(q)) ? '' : 'none';
-            });
+        const empList = document.getElementById('rw-emp-list');
+        const empSelectHidden = document.getElementById('rw-emp-select');
+        const emptyMsg = document.getElementById('rw-emp-empty');
+        const assignMeBtn = document.getElementById('rw-btn-assign-me');
+
+        const syncSelectedRow = (val) => {
+          if (empSelectHidden) empSelectHidden.value = val || '';
+          if (!empList) return;
+          empList.querySelectorAll('.ra-emp-row').forEach(row => {
+            const isMatch = row.getAttribute('data-emp-id') === val;
+            row.classList.toggle('selected', isMatch);
+            const radio = row.querySelector('.ra-radio');
+            if (radio) radio.checked = isMatch;
+          });
+        };
+
+        if (empList) {
+          empList.addEventListener('change', (ev) => {
+            if (ev.target && ev.target.classList && ev.target.classList.contains('ra-radio')) {
+              syncSelectedRow(ev.target.value);
+            }
+          });
+          empList.addEventListener('click', (ev) => {
+            const row = ev.target && ev.target.closest && ev.target.closest('.ra-emp-row');
+            if (row) {
+              const id = row.getAttribute('data-emp-id');
+              if (id) syncSelectedRow(id);
+            }
           });
         }
-        if (empSelect && prevBox) {
-          empSelect.addEventListener('change', () => {
-            const emp = TP.EMPLOYEES.find(x => x.id === empSelect.value);
-            if (!emp) { prevBox.style.display = 'none'; return; }
-            prevBox.style.display = 'block';
-            document.getElementById('rw-preview-name').textContent = emp.name;
-            document.getElementById('rw-preview-meta').textContent = `${emp.role} · ${emp.dept} · ${emp.id}`;
-            document.getElementById('rw-preview-workload').textContent = `${emp.activeClaims} Active Claims`;
+
+        const filterEmployees = (query) => {
+          if (!empList) return;
+          const q = (query || '').toLowerCase().trim();
+          let visibleCount = 0;
+          empList.querySelectorAll('.ra-emp-row').forEach(row => {
+            const nameText = (row.getAttribute('data-emp-name') || '') + ' ' + (row.textContent || '').toLowerCase();
+            const show = !q || nameText.includes(q);
+            row.style.display = show ? '' : 'none';
+            if (show) visibleCount++;
           });
+          if (emptyMsg) emptyMsg.style.display = visibleCount === 0 ? 'block' : 'none';
+        };
+
+        if (empSearch) {
+          empSearch.addEventListener('input', (ev) => filterEmployees(ev.target.value));
+        }
+
+        if (assignMeBtn && meEmp) {
+          assignMeBtn.onclick = () => {
+            if (empSearch && empSearch.value) {
+              empSearch.value = '';
+              filterEmployees('');
+            }
+            syncSelectedRow(meEmp.id);
+            const targetRow = empList && empList.querySelector(`.ra-emp-row[data-emp-id="${meEmp.id}"]`);
+            if (targetRow && typeof targetRow.scrollIntoView === 'function') {
+              targetRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+          };
         }
 
         const sub = document.getElementById('btn-submit-rw-reassign');
         if (sub) {
           sub.onclick = () => {
             if (p.readonly || p.slug === 'mis') { TP.toast('Role not authorized to reassign claims', 'alert'); return; }
-            const empId = empSelect ? empSelect.value : '';
-            const newEmp = TP.EMPLOYEES.find(x => x.id === empId);
-            if (!newEmp) { TP.toast('Please select an authorized employee', 'alert'); empSelect && empSelect.focus(); return; }
-            if (newEmp.name.toLowerCase() === currentAssigneeName.toLowerCase()) { TP.toast(`${newEmp.name} is already the active assignee`, 'alert'); return; }
-            const reasonSel = document.getElementById('rw-reason');
-            const reason = reasonSel ? reasonSel.value : '';
-            if (!reason) { TP.toast('Assignment Reason is mandatory', 'alert'); reasonSel && reasonSel.focus(); return; }
-            const assignDate = (document.getElementById('rw-assign-date')?.value) || todayStr;
-            const remarks = (document.getElementById('rw-remarks')?.value || '').trim();
+            const selectedVal = empSelectHidden ? empSelectHidden.value : '';
+            const isUnassign = selectedVal === '__UNASSIGN__';
+            const newEmp = isUnassign ? null : TP.EMPLOYEES.find(x => x.id === selectedVal);
+            if (!isUnassign && !newEmp) {
+              TP.toast('Please select an employee or Unassign', 'alert');
+              return;
+            }
+            if (!isUnassign && c.handler && newEmp.name.toLowerCase() === currentAssigneeName.toLowerCase()) {
+              TP.toast(`${newEmp.name} is already the active assignee`, 'alert');
+              return;
+            }
+            if (isUnassign && !c.handler) {
+              TP.toast('This claim is already unassigned', 'alert');
+              return;
+            }
+            const reasonEl = document.getElementById('rw-reason');
+            const reason = reasonEl ? String(reasonEl.value || '').trim() : '';
+            if (!reason) {
+              TP.toast('Reason for Assignment is mandatory', 'alert');
+              if (reasonEl && typeof reasonEl.focus === 'function') reasonEl.focus();
+              return;
+            }
 
             const prevAssignee = c.handler || 'Unassigned';
-            c.handler = newEmp.name;
+            const nextAssigneeLabel = isUnassign ? 'Unassigned' : newEmp.name;
+            c.handler = isUnassign ? '' : newEmp.name;
             c.assignmentHistory = c.assignmentHistory || [];
-            c.assignmentHistory.unshift({ previousAssignee: prevAssignee, newAssignee: newEmp.name, reassignedBy: p.user.name, date: assignDate, reason, remarks });
-            if (TP.addAudit) TP.addAudit(c, p.user.name, `Reassigned (${prevAssignee} -> ${newEmp.name})`, reason + (remarks ? ' — ' + remarks : ''));
+            c.assignmentHistory.unshift({
+              previousAssignee: prevAssignee,
+              newAssignee: nextAssigneeLabel,
+              reassignedBy: meName,
+              date: todayStr,
+              reason,
+              remarks: reason
+            });
+            if (TP.addAudit) TP.addAudit(c, meName, `Reassigned (${prevAssignee} -> ${nextAssigneeLabel})`, reason);
             TP.touch();
             TP.closeAll();
-            TP.toast(`Claim ${c.id} reassigned to ${newEmp.name}`, 'user');
+            TP.toast(isUnassign ? `Claim ${c.id} unassigned` : `Claim ${c.id} reassigned to ${nextAssigneeLabel}`, 'user');
             draw();
           };
         }
