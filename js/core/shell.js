@@ -44,6 +44,35 @@
     try { savedPresence = localStorage.getItem('tp-user-presence') || 'online'; } catch (e) { }
     const currPresence = PRESENCE_STATUSES.find(s => s.id === savedPresence) || PRESENCE_STATUSES[0];
 
+    const TP_PROFILE_ROLES = [
+      { id: 'intimation_user', label: 'Claims Intimation User', slug: 'intimation_user' },
+      { id: 'call_centre', label: 'Call Centre', slug: 'call_centre' },
+      { id: 'claims_handler', label: 'Claims Handler', slug: 'claims_handler' },
+      { id: 'claims_manager', label: 'Claims Manager', slug: 'claims_manager' },
+      { id: 'claims_approver', label: 'Claims Approver', slug: 'claims_approver' },
+      { id: 'liability_assessor', label: 'Liability Assessor', slug: 'liability_assessor' },
+      { id: 'legal_officer', label: 'Legal / Litigation Officer', slug: 'legal_officer' },
+      { id: 'advocate', label: 'Advocate / Legal Representative', slug: 'advocate' },
+      { id: 'finance', label: 'Finance / Payment User', slug: 'finance' },
+      { id: 'recovery', label: 'Recovery Officer', slug: 'recovery' },
+      { id: 'investigation', label: 'Investigation Officer', slug: 'investigation' },
+      { id: 'surveyor', label: 'Surveyor / Loss Assessor', slug: 'surveyor' },
+      { id: 'qc', label: 'QC Reviewer', slug: 'qc' },
+      { id: 'admin', label: 'Admin User', slug: 'admin' },
+      { id: 'mis', label: 'MIS / Reporting User', slug: 'mis' },
+      { id: 'court', label: 'Court / Tribunal', slug: 'court' },
+      { id: 'police_io', label: 'Police / IO', slug: 'police_io' },
+      { id: 'service_provider', label: 'Service Provider', slug: 'service_provider' },
+      { id: 'insured', label: 'Insured', slug: 'insured' },
+      { id: 'claimant', label: 'Third-Party Claimant', slug: 'claimant' }
+    ];
+    let savedRoleId = '';
+    try { savedRoleId = localStorage.getItem('tp-selected-role') || ''; } catch (e) { }
+    const activeRole = TP_PROFILE_ROLES.find(r => r.id === savedRoleId && r.slug === p.slug)
+      || TP_PROFILE_ROLES.find(r => r.slug === p.slug)
+      || TP_PROFILE_ROLES.find(r => r.id === 'claims_handler');
+    const displayEmail = (p.user && p.user.email) || `${(p.user && p.user.name ? p.user.name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') : p.slug)}@smartclaims.com`;
+
     const isInvNav = view === 'queue' && stage === 'investigation';
     const isLiabNav = view === 'queue' && (statusQ.includes('liability_assessment') || statusQ.includes('quantum_assessment'));
     const isSettleNav = view === 'queue' && stage === 'settlement';
@@ -53,75 +82,103 @@
       ? TP.reportsOf(p).length > 0
       : (p.slug === 'mis' || p.slug === 'claims_manager' || p.slug === 'legal_officer' || p.slug === 'finance' || p.slug === 'recovery' || p.slug === 'investigation');
 
-    // Primary Sidebar Navigation Items matching Motor TP Claims Handler reference
-    const navItems = [
-      {
-        id: 'dashboard',
-        label: 'Dashboard',
-        icon: 'grid',
-        href: `#/p/${p.slug}`,
-        active: view === 'dashboard'
-      },
-      {
-        id: 'queue',
-        label: p.slug === 'claims_handler' ? 'My Work Queue' : 'Work Queue',
-        icon: 'clipboard',
-        href: `#/p/${p.slug}/queue`,
-        badge: qn,
-        active: isBaseQueue
-      },
-      ...(p.canCreate ? [{
-        id: 'new-claim',
-        label: p.createLabel || 'New Claim',
-        icon: 'plus',
-        href: 'javascript:void(0)',
-        act: 'new-claim',
-        cls: 'nav-new-claim',
-        active: view === 'intimation'
-      }] : []),
-      {
-        id: 'claims',
-        label: 'All Claims',
-        icon: 'folder',
-        href: `#/p/${p.slug}/claims`,
-        active: view === 'claims' || view === 'claim'
-      },
-      {
-        id: 'investigation',
-        label: 'Investigation',
-        icon: 'search',
-        href: `#/p/${p.slug}/queue?stage=Investigation`,
-        active: isInvNav
-      },
-      {
-        id: 'liability-quantum',
-        label: 'Liability & Quantum',
-        icon: 'scale',
-        href: `#/p/${p.slug}/queue?status=liability_assessment,quantum_assessment`,
-        active: isLiabNav
-      },
-      {
-        id: 'legal',
-        label: 'Legal & Litigation',
-        icon: 'gavel',
-        href: `#/p/${p.slug}/legal`,
-        active: view === 'legal'
-      },
-      {
-        id: 'settlement',
-        label: 'Settlement',
-        icon: 'checkCircle',
-        href: `#/p/${p.slug}/queue?stage=Settlement`,
-        active: isSettleNav
-      },
-      ...(showReports ? [{
-        id: 'reports',
-        label: 'Reports & MIS',
-        icon: 'chart',
-        href: `#/p/${p.slug}/reports`,
-        active: view === 'reports'
-      }] : [])
-    ];
+    const isManager = p.slug === 'claims_manager';
+    const isDemo = q.demo === '1' || (typeof location !== 'undefined' && /demo=1/.test(location.search || location.hash || ''));
+    let navItems;
+    if (isManager) {
+      const mgrScope = TP.scopeOf(p);
+      const unassignedCount = mgrScope.filter(c => !(typeof TP.ownerOf === 'function' ? TP.ownerOf(c, p) : c.handler)).length;
+      const onHoldCount = mgrScope.filter(c => c.onHold).length;
+      const breachedCount = mgrScope.filter(c => TP.sla(c, p.slug).state === 'breached').length;
+      const pendingAppCount = typeof TP.approvalPendencyOf === 'function'
+        ? mgrScope.filter(c => !!TP.approvalPendencyOf(c)).length
+        : mgrScope.filter(c => c.status === 'pending_approval').length;
+
+      navItems = [
+        { id: 'dashboard', label: 'Dashboard', icon: 'grid', href: `#/p/${p.slug}`, active: view === 'dashboard' },
+        { id: 'queue', label: 'Team Work Queue', icon: 'clipboard', href: `#/p/${p.slug}/queue`, badge: unassignedCount + onHoldCount, active: view === 'queue' || view === 'claims' },
+        { id: 'allocation', label: 'Allocation & Routing', icon: 'sliders', href: `#/p/${p.slug}/allocation`, badge: unassignedCount, active: view === 'allocation' },
+        { id: 'approvals', label: 'Approvals', icon: 'shieldCheck', href: `#/p/${p.slug}/approvals`, badge: pendingAppCount, active: view === 'approvals' },
+        { id: 'sla', label: 'SLA & TAT', icon: 'clock', href: `#/p/${p.slug}/sla`, badge: breachedCount, active: view === 'sla' },
+        { id: 'providers', label: 'Providers & Panel', icon: 'users', href: `#/p/${p.slug}/providers`, active: view === 'providers' },
+        { id: 'legal', label: 'Legal Workbench', icon: 'gavel', href: `#/p/${p.slug}/legal`, active: view === 'legal' },
+        { id: 'reports', label: 'Reports & MIS', icon: 'chart', href: `#/p/${p.slug}/reports`, active: view === 'reports' },
+        ...(isDemo ? [
+          { id: 'capabilities', label: 'Requirements', icon: 'layers', href: `#/p/${p.slug}/capabilities`, active: view === 'capabilities' },
+          { id: 'persona-hub', label: 'Persona Hub', icon: 'home', href: '#/', active: false }
+        ] : [])
+      ];
+    } else {
+      // Primary Sidebar Navigation Items matching Motor TP Claims Handler reference
+      navItems = [
+        {
+          id: 'dashboard',
+          label: 'Dashboard',
+          icon: 'grid',
+          href: `#/p/${p.slug}`,
+          active: view === 'dashboard'
+        },
+        {
+          id: 'queue',
+          label: p.slug === 'claims_handler' ? 'My Work Queue' : 'Work Queue',
+          icon: 'clipboard',
+          href: `#/p/${p.slug}/queue`,
+          badge: qn,
+          active: isBaseQueue
+        },
+        ...(p.canCreate ? [{
+          id: 'new-claim',
+          label: p.createLabel || 'New Claim',
+          icon: 'plus',
+          href: 'javascript:void(0)',
+          act: 'new-claim',
+          cls: 'nav-new-claim',
+          active: view === 'intimation'
+        }] : []),
+        {
+          id: 'claims',
+          label: 'All Claims',
+          icon: 'folder',
+          href: `#/p/${p.slug}/claims`,
+          active: view === 'claims' || view === 'claim'
+        },
+        {
+          id: 'investigation',
+          label: 'Investigation',
+          icon: 'search',
+          href: `#/p/${p.slug}/queue?stage=Investigation`,
+          active: isInvNav
+        },
+        {
+          id: 'liability-quantum',
+          label: 'Liability & Quantum',
+          icon: 'scale',
+          href: `#/p/${p.slug}/queue?status=liability_assessment,quantum_assessment`,
+          active: isLiabNav
+        },
+        {
+          id: 'legal',
+          label: 'Legal & Litigation',
+          icon: 'gavel',
+          href: `#/p/${p.slug}/legal`,
+          active: view === 'legal'
+        },
+        {
+          id: 'settlement',
+          label: 'Settlement',
+          icon: 'checkCircle',
+          href: `#/p/${p.slug}/queue?stage=Settlement`,
+          active: isSettleNav
+        },
+        ...(showReports ? [{
+          id: 'reports',
+          label: 'Reports & MIS',
+          icon: 'chart',
+          href: `#/p/${p.slug}/reports`,
+          active: view === 'reports'
+        }] : [])
+      ];
+    }
 
     const isClaimView = view === 'claim';
     const isHandlerDash = view === 'dashboard' && p.slug === 'claims_handler';
@@ -156,12 +213,6 @@
           ${item.badge !== undefined && item.badge !== null ? `<span class="count">${item.badge}</span>` : ''}
         </a>
       `).join('')}
-      <div class="nav-spacer"></div>
-      <div class="sep"></div>
-      <a href="javascript:void(0)" class="nav-settings-link" data-act="pmenu-settings" title="Settings">
-        ${icon('settings', 16)}
-        <span class="lbl">Settings</span>
-      </a>
     </nav>
   </aside>`}
 
@@ -187,20 +238,59 @@
           <div class="menu notif" id="m-notif"><h6>SLA &amp; TAT alerts</h6>${al.map(a => `<a class="n-item" href="#/p/${p.slug}/claim/${a.c.slug}"><div class="dot-ic" style="--c:${TP.SLA_COLOR[a.s.state]}">${icon('alert', 16)}</div><div><b>${a.c.id}</b> · ${a.s.label}<small>${esc(a.text)}</small></div></a>`).join('') || '<div class="empty">No alerts</div>'}</div>
         </div>
         <div class="user-profile-anchor">
-          <button type="button" class="user topbar-profile-trigger" data-act="menu" data-menu="user" title="${esc(p.user.name)} · ${esc(p.name)}" aria-haspopup="true" aria-expanded="false">
+          <button type="button" class="user topbar-profile-trigger" data-act="menu" data-menu="user" title="${esc(p.user.name)} · ${esc(activeRole.label)}" aria-haspopup="true" aria-expanded="false">
             <div class="avatar-wrap">
               <div class="avatar" style="background:${p.color || '#2563eb'}">${p.initials || TP.initials(p.user.name)}</div>
               <span class="presence-dot header-presence-dot" id="header-presence-dot" style="background:${currPresence.color}"></span>
             </div>
             <div class="who">
               <b>${esc(p.user.name)}</b>
-              <span>${esc(p.name)}</span>
+              <span>${esc(activeRole.label)}</span>
             </div>
             <span class="chevron-arrow">${icon('chevronDown', 13)}</span>
           </button>
 
-          <!-- Profile Menu: ONLY Settings and Logout -->
-          <div class="menu topbar-profile-menu" id="m-user" data-stop>
+          <div class="menu profile-dropdown topbar-profile-menu" id="m-user" data-stop>
+            <div class="pmenu-header">
+              <div class="pmenu-user-row">
+                <div class="avatar pmenu-user-avatar" style="background:${p.color || '#2563eb'}">${p.initials || TP.initials(p.user.name)}</div>
+                <div class="pmenu-user-details">
+                  <div class="pmenu-user-name">${esc(p.user.name)}</div>
+                  <div class="pmenu-user-email">${esc(displayEmail)}</div>
+                </div>
+              </div>
+              <div class="pmenu-status-section">
+                <button type="button" class="pmenu-status-pill" data-act="toggle-presence-dropdown" aria-haspopup="true">
+                  <span class="presence-dot" id="pmenu-status-dot" style="background:${currPresence.color}"></span>
+                  <span class="pmenu-status-text" id="pmenu-status-label">${esc(currPresence.label)}</span>
+                  <span class="pmenu-status-arrow">${icon('chevronDown', 12)}</span>
+                </button>
+                <div class="pmenu-presence-dropdown" id="pmenu-presence-dropdown" style="display:none">
+                  ${PRESENCE_STATUSES.map(st => `
+                    <div class="pmenu-presence-opt ${st.id === currPresence.id ? 'active' : ''}" data-act="select-presence" data-presence="${st.id}">
+                      <span class="presence-dot" style="background:${st.color}"></span>
+                      <span class="pmenu-presence-name">${esc(st.label)}</span>
+                      ${st.id === currPresence.id ? `<span class="pmenu-presence-check">${icon('check', 13)}</span>` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="pmenu-divider"></div>
+            <div class="pmenu-section-heading">Select Role</div>
+            <div class="pmenu-role-list" id="pmenu-role-list" role="radiogroup" aria-label="Select Role">
+              ${TP_PROFILE_ROLES.map(r => {
+                const isSel = r.id === activeRole.id;
+                return `
+                  <button type="button" class="pmenu-role-opt ${isSel ? 'active' : ''}" data-act="select-role" data-role-id="${esc(r.id)}" data-role-slug="${esc(r.slug)}" data-role-label="${esc(r.label)}" role="radio" aria-checked="${isSel ? 'true' : 'false'}">
+                    <input type="radio" class="pmenu-role-input" name="tp-profile-role" value="${esc(r.id)}" ${isSel ? 'checked' : ''} tabindex="-1" aria-hidden="true">
+                    <span class="pmenu-role-name">${esc(r.label)}</span>
+                  </button>`;
+              }).join('')}
+            </div>
+
+            <div class="pmenu-divider"></div>
             <a href="javascript:void(0)" class="pmenu-nav-link" data-act="pmenu-settings">
               <span class="pmenu-nav-icon">${icon('settings', 16)}</span>
               <span class="pmenu-nav-text">Settings</span>
@@ -3842,6 +3932,28 @@
       const dd = document.getElementById('pmenu-presence-dropdown');
       if (dd) dd.style.display = 'none';
       TP.toast('Availability set to ' + match.label, 'checkCircle');
+    }
+    else if (act === 'select-role') {
+      const roleId = t.dataset.roleId || 'claims_handler';
+      const roleSlug = t.dataset.roleSlug || 'claims_handler';
+      const roleLabel = t.dataset.roleLabel || 'Claims Handler';
+      try { localStorage.setItem('tp-selected-role', roleId); } catch (er) { }
+
+      document.querySelectorAll('.pmenu-role-opt').forEach(opt => {
+        const isMatch = opt.dataset.roleId === roleId;
+        opt.classList.toggle('active', isMatch);
+        opt.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+        const inp = opt.querySelector('.pmenu-role-input');
+        if (inp) inp.checked = isMatch;
+      });
+      document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));
+      const targetHash = '#/p/' + roleSlug;
+      if (location.hash !== targetHash) {
+        location.hash = targetHash;
+      } else if (typeof TP.route === 'function') {
+        TP.route();
+      }
+      TP.toast('Switched role to ' + roleLabel, 'user');
     }
     else if (act === 'pmenu-nav') {
       document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));

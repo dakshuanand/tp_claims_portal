@@ -179,8 +179,8 @@
         <div style="color:var(--muted)">${icon(locked ? 'lock' : 'clock', 26)}</div>
         <h4>${locked ? 'Locked until policy validation' : 'Not started'}</h4>
         <p>${locked
-          ? `${esc(stepTitle)} is locked while the claim status is ${esc(s.label)}. Validate policy coverage and register the claim to unlock downstream workflow steps.`
-          : `${esc(stepTitle)} has not been started for ${esc(c.id)}. Data will populate once the claim reaches this lifecycle stage.`}</p>
+        ? `${esc(stepTitle)} is locked while the claim status is ${esc(s.label)}. Validate policy coverage and register the claim to unlock downstream workflow steps.`
+        : `${esc(stepTitle)} has not been started for ${esc(c.id)}. Data will populate once the claim reaches this lifecycle stage.`}</p>
       </section>
     `;
 
@@ -230,7 +230,8 @@
               <div class="c360-kv"><span>Victim / Claimant</span><span>${esc(c.claimant)}${c.age ? ` (${c.age}y, ${esc(c.gender)})` : ''}</span></div>
               <div class="c360-kv"><span>Occupation / Income</span><span>${esc(c.occupation || 'Not captured')} · ${c.monthlyIncome ? '₹' + TP.num(c.monthlyIncome) + '/m' : 'Not captured'}</span></div>
               <div class="c360-kv"><span>${c.loss === 'Death' ? 'Legal Heirs' : (c.loss === 'TP Property Damage' ? 'TPPD Summary' : 'Hospital & Injury')}</span><span>${esc(c.loss === 'Death' ? heirsTxt : injuryTxt)}</span></div>
-              <div class="c360-kv"><span>Handler / Nodal Officer</span><span>${esc(c.handler || p.user.name)} / ${esc(c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan')}</span></div>
+              <div class="c360-kv"><span>Handler / Nodal Officer</span><span>${esc(c.handler || 'Unassigned')} / ${esc(c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan')}</span></div>
+              <div class="c360-kv"><span>Grievance Linkage (CRM)</span><span>${comms.grievances && comms.grievances.length ? esc(comms.grievances[0].id + ' · ' + comms.grievances[0].status) : 'No active CRM grievance'}</span></div>
             </div>
 
             <div class="c360-info-card">
@@ -320,11 +321,11 @@
             </div>
             <div class="grid g2" style="padding:10px 14px;gap:8px">
               ${val.map(v => {
-                const lbl = v.res === 'pass' ? 'Pass' : v.res === 'warn' ? 'Warn' : v.res === 'fail' ? 'Fail' : 'Pending';
-                const tone = v.res === 'pass' ? 'green' : v.res === 'warn' ? 'amber' : v.res === 'fail' ? 'red' : 'gray';
-                const icCls = v.res === 'pass' ? 'done' : v.res === 'pending' ? 'pend' : 'warn';
-                return `<div class="cl-row" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px"><div class="cl-left"><span class="cl-ico ${icCls}">${icon(v.res === 'pass' ? 'check' : (v.res === 'pending' ? 'clock' : 'alert'), 11)}</span><div class="cl-main"><div class="cl-title" style="font-size:11.5px">${esc(v.name)}</div><div class="cl-detail">${esc(v.desc)}</div></div></div><span class="chip ${tone}" style="font-size:10px">${lbl}</span></div>`;
-              }).join('')}
+          const lbl = v.res === 'pass' ? 'Pass' : v.res === 'warn' ? 'Warn' : v.res === 'fail' ? 'Fail' : 'Pending';
+          const tone = v.res === 'pass' ? 'green' : v.res === 'warn' ? 'amber' : v.res === 'fail' ? 'red' : 'gray';
+          const icCls = v.res === 'pass' ? 'done' : v.res === 'pending' ? 'pend' : 'warn';
+          return `<div class="cl-row" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px"><div class="cl-left"><span class="cl-ico ${icCls}">${icon(v.res === 'pass' ? 'check' : (v.res === 'pending' ? 'clock' : 'alert'), 11)}</span><div class="cl-main"><div class="cl-title" style="font-size:11.5px">${esc(v.name)}</div><div class="cl-detail">${esc(v.desc)}</div></div></div><span class="chip ${tone}" style="font-size:10px">${lbl}</span></div>`;
+        }).join('')}
             </div>
           </section>
         `;
@@ -834,9 +835,15 @@ Motor TP Claims Department</textarea>
         ? s.next.map(n => `<button type="button" class="btn sm" disabled title="Owned by ${esc(ownerName)}" style="opacity:0.65;cursor:not-allowed">${icon('lock', 12)} ${n === 'repudiated' ? 'Raise denial' : TP.STATUS[n].label} &middot; Owned by ${esc(ownerName)}</button>`).join('')
         : `<button type="button" class="btn sm" disabled title="Owned by ${esc(ownerName)}" style="opacity:0.65;cursor:not-allowed">${icon('lock', 12)} Owned by ${esc(ownerName)}</button>`);
 
-      const approverBtnsHtml = c.status === 'pending_approval' && (p.slug === 'claims_approver' || p.slug === 'claims_manager') ? `
+      const isMgrView = p.slug === 'claims_manager';
+      const approverBtnsHtml = c.status === 'pending_approval' && p.slug === 'claims_approver' ? `
         <button type="button" class="btn sm" data-act="approve-denial" style="color:#ef4444;border-color:#ef4444">${icon('check', 12)} Approve Repudiation</button>
         <button type="button" class="btn sm primary" data-act="approve-offer">${icon('check', 12)} Approve Settlement Offer</button>
+      ` : '';
+      const mgrQuickBtnsHtml = isMgrView ? `
+        <button type="button" class="btn sm" data-action="more-tag-event" ${!isClosedSt ? '' : 'disabled'}>${icon('flag', 12)} Tag Event</button>
+        <button type="button" class="btn sm" data-action="more-reassign" ${!isClosedSt ? '' : 'disabled'}>${icon('users', 12)} Reassign</button>
+        ${c.onHold ? `<button type="button" class="btn sm" data-action="more-release-hold" style="color:#059669;border-color:#059669">${icon('check', 12)} Release Hold</button>` : ''}
       ` : '';
 
       const moreItem = (act, ic, label, enabled, disReason, colorStyle) => `
@@ -851,23 +858,26 @@ Motor TP Claims Department</textarea>
       return `
         ${statusBtnsHtml}
         ${approverBtnsHtml}
+        ${mgrQuickBtnsHtml}
         <div class="claim-more-wrap" id="more-actions-wrap">
           <button type="button" class="btn sm" id="btn-more-actions" aria-haspopup="menu" aria-expanded="false" style="display:inline-flex;align-items:center;gap:4px">
             More actions ${icon('chevronDown', 12)}
           </button>
           <div class="claim-more-menu" id="more-actions-menu" role="menu">
-            ${moreItem('more-task', 'calendar', 'Add task / diary', true, '')}
-            ${moreItem('more-letter', 'mail', 'Send letter', true, '')}
-            ${moreItem('more-hold', 'clock', 'Hold / Pend', !isClosedSt, 'Claim is already closed', '#d97706')}
-            ${moreItem('more-reassign', 'refresh', 'Request reassignment', !isClosedSt, 'Claim is already closed')}
+            ${moreItem('more-task', 'calendar', 'Add task / diary', !isMgrView, 'Read-only for Claims Manager')}
+            ${moreItem('more-letter', 'mail', 'Send letter', !isMgrView, 'Read-only for Claims Manager')}
+            ${moreItem('more-hold', 'clock', 'Hold / Pend', !isMgrView && !isClosedSt, isMgrView ? 'Read-only for Claims Manager' : 'Claim is already closed', '#d97706')}
+            ${moreItem('more-release-hold', 'check', 'Release hold', isMgrView && c.onHold, isMgrView ? 'Claim is not on hold' : 'Manager hold release only', '#059669')}
+            ${moreItem('more-reassign', 'refresh', isMgrView ? 'Reassign with reason' : 'Request reassignment', !isClosedSt, 'Claim is already closed')}
+            ${moreItem('more-tag-event', 'flag', 'Tag event', isMgrView && !isClosedSt, isMgrView ? 'Claim is already closed' : 'Manager event tagging only', '#8b5cf6')}
             <div class="claim-more-divider"></div>
-            ${moreItem('more-withdraw', 'x', 'Withdraw intimation', isIntOrNbnr, 'Available only for Intimated and NBNR', '#ef4444')}
-            ${moreItem('more-denial', 'alert', 'Raise denial', canDenial, !can ? 'Owned by ' + ownerName : 'Unavailable in current status', '#ef4444')}
-            ${moreItem('more-fraud', 'shield', 'Refer to Investigation Unit (fraud)', !isClosedSt, 'Claim is already closed', '#ef4444')}
-            ${moreItem('more-dismissal', 'file', 'Record withdrawal or dismissal', isLitig, 'Available only for litigation statuses')}
+            ${moreItem('more-withdraw', 'x', 'Withdraw intimation', !isMgrView && isIntOrNbnr, isMgrView ? 'Read-only for Claims Manager' : 'Available only for Intimated and NBNR', '#ef4444')}
+            ${moreItem('more-denial', 'alert', 'Raise denial', !isMgrView && canDenial, isMgrView ? 'Owned by Claims Handler / Approver' : (!can ? 'Owned by ' + ownerName : 'Unavailable in current status'), '#ef4444')}
+            ${moreItem('more-fraud', 'shield', 'Refer to Investigation Unit (fraud)', !isMgrView && !isClosedSt, isMgrView ? 'Read-only for Claims Manager' : 'Claim is already closed', '#ef4444')}
+            ${moreItem('more-dismissal', 'file', 'Record withdrawal or dismissal', !isMgrView && isLitig, isMgrView ? 'Read-only for Claims Manager' : 'Available only for litigation statuses')}
             <div class="claim-more-divider"></div>
-            ${moreItem('more-close', 'checkCircle', 'Close claim', canCloseH, isClosedSt ? 'Claim is already closed' : !can ? 'Owned by ' + ownerName : 'Blocked: ' + chkH.blockers[0], '#10b981')}
-            ${moreItem('more-reopen', 'undo', 'Reopen claim', isClosedSt, 'Available only for Closed claims', '#8b5cf6')}
+            ${moreItem('more-close', 'checkCircle', 'Close claim', !isMgrView && canCloseH, isMgrView ? 'Read-only for Claims Manager' : (isClosedSt ? 'Claim is already closed' : !can ? 'Owned by ' + ownerName : 'Blocked: ' + chkH.blockers[0]), '#10b981')}
+            ${moreItem('more-reopen', 'undo', 'Reopen claim', !isMgrView && isClosedSt, isMgrView ? 'Approval owned by Claims Approver' : 'Available only for Closed claims', '#8b5cf6')}
           </div>
         </div>
       `;
@@ -1070,42 +1080,42 @@ Motor TP Claims Department</textarea>
       <div class="claim-360-container" id="claim-360-container">
         <div class="claim-360-sticky-header" id="claim-360-sticky-header">
           ${TP.ui.summaryBanner([
-            {
-              cls: 'csb-primary',
-              label: 'Claim & Claimant',
-              raw: true,
-              value: `<span style="color:var(--primary)">${esc(c.id)}</span> · ${esc(c.claimant)}`,
-              sub: `${c.loss} · ${c.type}`
-            },
-            {
-              label: 'Policy Number',
-              raw: true,
-              value: `<span class="mono">${esc(c.policy || 'Policy not captured')}</span>`,
-              rawSub: true,
-              sub: `<span class="chip ${policyStatusTone}" style="font-size:10.5px">${esc(policyStatusLabel)}</span>`
-            },
-            {
-              label: 'Vehicle & Accident',
-              raw: true,
-              value: `<span class="mono">${esc(c.vehicle || 'Not captured')}</span>`,
-              sub: `${TP.fmtDate(c.accDate)} · ${esc(c.city)}`
-            },
-            {
-              label: 'Reserve & Priority',
-              raw: true,
-              value: TP.fmtReserve(c),
-              rawSub: true,
-              sub: TP.prioChip(c.priority)
-            },
-            {
-              cls: 'csb-status-col',
-              label: 'Stage & Status',
-              raw: true,
-              value: `${TP.statusChip(c.status)} <span class="chip" style="--c:#2563eb">${esc(STEPS_5[activeStepIdx].title)}</span>`,
-              rawSub: true,
-              sub: `${sla.state !== 'na' ? TP.slaChip(c, p.slug) : ''}`
-            }
-          ])}
+      {
+        cls: 'csb-primary',
+        label: 'Claim & Claimant',
+        raw: true,
+        value: `<span style="color:var(--primary)">${esc(c.id)}</span> · ${esc(c.claimant)}`,
+        sub: `${c.loss} · ${c.type}`
+      },
+      {
+        label: 'Policy Number',
+        raw: true,
+        value: `<span class="mono">${esc(c.policy || 'Policy not captured')}</span>`,
+        rawSub: true,
+        sub: `<span class="chip ${policyStatusTone}" style="font-size:10.5px">${esc(policyStatusLabel)}</span>`
+      },
+      {
+        label: 'Vehicle & Accident',
+        raw: true,
+        value: `<span class="mono">${esc(c.vehicle || 'Not captured')}</span>`,
+        sub: `${TP.fmtDate(c.accDate)} · ${esc(c.city)}`
+      },
+      {
+        label: 'Reserve & Priority',
+        raw: true,
+        value: TP.fmtReserve(c),
+        rawSub: true,
+        sub: TP.prioChip(c.priority)
+      },
+      {
+        cls: 'csb-status-col',
+        label: 'Stage & Status',
+        raw: true,
+        value: `${TP.statusChip(c.status)} <span class="chip" style="--c:#2563eb">${esc(STEPS_5[activeStepIdx].title)}</span>`,
+        rawSub: true,
+        sub: `${sla.state !== 'na' ? TP.slaChip(c, p.slug) : ''}`
+      }
+    ])}
 
           <!-- Single Control Row (Section B) -->
           <div class="c360-ctrl-row" id="c360-ctrl-row">
@@ -1116,6 +1126,15 @@ Motor TP Claims Department</textarea>
               ${sla.state !== 'na' ? TP.slaChip(c, p.slug) : ''}
               ${c.onHold ? '<span class="chip amber">● On Hold</span>' : ''}
               ${c.fraudReferral && c.fraudReferral.active ? '<span class="chip red">Fraud Flag</span>' : ''}
+              ${p.slug === 'claims_manager' ? (() => {
+        const appInfo = TP.approvalPendencyOf ? TP.approvalPendencyOf(c) : null;
+        const finInfo = TP.claimFinancials ? TP.claimFinancials(c) : null;
+        return `
+                  ${appInfo ? `<span class="chip" style="--c:#8b5cf6">Approval: ${esc(appInfo.type)} (${esc(appInfo.level)})</span>` : '<span class="chip" style="--c:#64748b">No Pending Approval</span>'}
+                  ${finInfo && finInfo.majorLoss ? '<span class="chip red">Major Loss &ge; ₹25L</span>' : ''}
+                  ${finInfo && finInfo.outOfTolerance ? '<span class="chip amber">Reserve Outside Tolerance</span>' : ''}
+                `;
+      })() : ''}
             </div>
             <div class="c360-ctrl-right" id="acts">
               ${renderPrimaryActions()}
@@ -1170,13 +1189,13 @@ Motor TP Claims Department</textarea>
 
         <div class="cwf-stages">
           ${STEPS_5.map((st, i) => {
-            const isLocked = isEarlyLocked && i > 0;
-            const isDone = !isLocked && i < activeStepIdx;
-            const isCur = !isLocked && i === activeStepIdx;
-            const cls = isLocked ? 'locked pending' : isDone ? 'done' : isCur ? 'cur' : 'pending';
-            const stateDesc = isLocked ? 'Locked' : isDone ? 'Completed' : isCur ? 'Current Step' : 'Not started';
-            const stepIcon = isDone ? icon('check', 15) : isLocked ? icon('lock', 14) : icon(st.icon, 15);
-            return `
+      const isLocked = isEarlyLocked && i > 0;
+      const isDone = !isLocked && i < activeStepIdx;
+      const isCur = !isLocked && i === activeStepIdx;
+      const cls = isLocked ? 'locked pending' : isDone ? 'done' : isCur ? 'cur' : 'pending';
+      const stateDesc = isLocked ? 'Locked' : isDone ? 'Completed' : isCur ? 'Current Step' : 'Not started';
+      const stepIcon = isDone ? icon('check', 15) : isLocked ? icon('lock', 14) : icon(st.icon, 15);
+      return `
               <div class="cwf-stage-wrap">
                 <button type="button" class="cwf-stage-btn ${cls}" data-step-idx="${i}" ${isLocked ? 'disabled aria-disabled="true"' : ''} title="${i + 1}. ${esc(st.title)} (${stateDesc})" aria-label="${i + 1}. ${esc(st.title)}" ${isCur ? 'aria-current="step"' : ''}>
                   <span class="cwf-stage-ico">${stepIcon}</span>
@@ -1185,7 +1204,7 @@ Motor TP Claims Department</textarea>
                 ${i < STEPS_5.length - 1 ? `<span class="cwf-line ${isDone ? 'done' : ''}" aria-hidden="true"></span>` : ''}
               </div>
             `;
-          }).join('')}
+    }).join('')}
         </div>
 
         <div class="cwf-foot">
@@ -1771,6 +1790,38 @@ Motor TP Claims Department</textarea>
             }
           };
         }
+
+        // Manager Action: Tag Event & Release Hold
+        root.querySelectorAll('[data-action="more-release-hold"]').forEach(btn => {
+          if (!btn.disabled) btn.onclick = () => {
+            closeMoreMenu();
+            c.onHold = false;
+            c.holdHistory = c.holdHistory || [];
+            c.holdHistory.unshift({ action: 'Released by Manager', date: new Date().toISOString().slice(0, 10), actor: p.user.name, remarks: 'Hold released from Claim 360' });
+            TP.addAudit(c, p.user.name, 'Hold Released', 'Released by Claims Manager on Claim 360');
+            TP.touch();
+            TP.toast(`Hold released for ${c.id}`, 'check');
+            TP.route();
+          };
+        });
+        root.querySelectorAll('[data-action="more-tag-event"]').forEach(btn => {
+          if (!btn.disabled) btn.onclick = () => {
+            closeMoreMenu();
+            TP.openModal(`
+              <div class="modal-h"><h3>Tag Event (${esc(c.id)})</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 18)}</button></div>
+              <div class="modal-b"><div class="form"><div class="field full"><label>Select Mass-Casualty / Catastrophe Event</label><select id="c360-evt-sel">${(TP.EVENTS || []).map(ev => `<option value="${esc(ev.id)}" ${c.eventTag === ev.id ? 'selected' : ''}>${esc(ev.id)} · ${esc(ev.title)}</option>`).join('')}</select></div></div></div>
+              <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="c360-evt-save">Save Event Tag</button></div>
+            `);
+            const sv = document.getElementById('c360-evt-save');
+            if (sv) sv.onclick = () => {
+              const eid = document.getElementById('c360-evt-sel').value;
+              TP.tagClaimEvent(c, eid, p.user.name);
+              TP.closeAll();
+              TP.toast(`Tagged ${c.id} to ${eid}`, 'flag');
+              TP.route();
+            };
+          };
+        });
 
         // Action 5: Withdraw intimation
         const btnMoreWithdraw = root.querySelector('[data-action="more-withdraw"]');

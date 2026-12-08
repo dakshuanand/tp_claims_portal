@@ -200,14 +200,20 @@
 
   TP.pages.queue = (p, q, opts) => {
     opts = opts || {};
-    const isManagerOrLead = p.slug === 'claims_manager';
+    const isMgr = p.slug === 'claims_manager';
+    const isManagerOrLead = isMgr;
     const defaultView = q.view || (isManagerOrLead ? 'team' : 'my');
     const st = {
       status: q.status || '',
       stage: q.stage || '',
       sla: q.sla || '',
       priority: q.priority || '',
-      type: '',
+      type: q.type || '',
+      handler: q.handler || '',
+      court: q.court || '',
+      event: q.event || '',
+      fatal: q.fatal === '1',
+      major: q.major === '1',
       pending: q.pending === '1',
       inv: q.inv === '1',
       hearing: q.hearing || '',
@@ -226,9 +232,10 @@
     const base = () => opts.all ? TP.claims : TP.scopeOf(p);
     const queueBase = () => {
       const b = base();
+      if (st.view === 'unassigned') return b.filter(c => !c.handler && !['closed', 'repudiated'].includes(c.status) && c.stage !== 'Archive');
       if (st.view === 'my') return b.filter(c => TP.ownerOf(c, p) === p.user.name);
       if (st.view === 'hold') return b.filter(c => c.onHold);
-      if (st.view === 'tasks' || st.view === 'intimated') return b.filter(c => TP.ownerOf(c, p) === p.user.name);
+      if (st.view === 'tasks' || st.view === 'intimated') return isMgr ? b : b.filter(c => TP.ownerOf(c, p) === p.user.name);
       return b;
     };
     const hasMine = !opts.all && p.slug !== 'claimant';
@@ -256,6 +263,13 @@
         }
         if (st.priority && c.priority !== st.priority) return false;
         if (st.type && c.type !== st.type) return false;
+        if (st.handler) {
+          if (st.handler === '__UNASSIGNED__' ? c.handler : c.handler !== st.handler) return false;
+        }
+        if (st.court && (c.court || c.city) !== st.court) return false;
+        if (st.event && c.eventTag !== st.event) return false;
+        if (st.fatal && !(c.loss === 'Death' || c.priority === 'Critical')) return false;
+        if (st.major && !(Number(c.reserve) >= 25)) return false;
         if (st.pending && !c.pending) return false;
         if (st.inv && !c.inv) return false;
         if (st.hearing === 'week' && !(c.hearing && (c.hearing - TP.today) / 864e5 >= 0 && (c.hearing - TP.today) / 864e5 <= 7)) return false;
@@ -315,18 +329,27 @@
       <div class="search">${icon('search', 18)}<input id="qs" aria-label="Search claims" placeholder="Search by claim no., policy no., vehicle no., make/model, FIR no., MACT case no., claimant, court…"></div>
       ${hasMine ? `
         <div class="seg" id="view">
-          <button data-v="my" class="${st.view === 'my' ? 'on' : ''}">My Queue</button>
-          ${isManagerOrLead ? `<button data-v="team" class="${st.view === 'team' ? 'on' : ''}">Team Queue</button>` : ''}
-          ${isHandlerOrMgr ? `
-            <button data-v="tasks" class="${st.view === 'tasks' ? 'on' : ''}">Tasks & Diary</button>
+          ${isMgr ? `
+            <button data-v="team" class="${st.view === 'team' || st.view === 'unassigned' ? 'on' : ''}">Team Queue</button>
             <button data-v="hold" class="${st.view === 'hold' ? 'on' : ''}">On Hold</button>
+            <button data-v="tasks" class="${st.view === 'tasks' ? 'on' : ''}">Tasks & Diary</button>
             <button data-v="intimated" class="${st.view === 'intimated' ? 'on' : ''}">Intimated Bucket</button>
-          ` : ''}
+          ` : `
+            <button data-v="my" class="${st.view === 'my' ? 'on' : ''}">My Queue</button>
+            ${isHandlerOrMgr ? `
+              <button data-v="tasks" class="${st.view === 'tasks' ? 'on' : ''}">Tasks & Diary</button>
+              <button data-v="hold" class="${st.view === 'hold' ? 'on' : ''}">On Hold</button>
+              <button data-v="intimated" class="${st.view === 'intimated' ? 'on' : ''}">Intimated Bucket</button>
+            ` : ''}
+          `}
         </div>
       ` : ''}
+      ${isMgr ? `<select class="select sm" id="f-handler" aria-label="Filter by handler"><option value="">All handlers</option><option value="__UNASSIGNED__">Unassigned</option>${(TP.HANDLERS || []).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>` : ''}
       <select class="select sm" id="f-sla" aria-label="Filter by SLA"><option value="">All SLA</option><option value="breached">Overdue</option><option value="today">Due today</option><option value="risk">At risk (≤ 48h)</option><option value="ok">On track</option></select>
       <select class="select sm" id="f-pr" aria-label="Filter by priority"><option value="">All priorities</option>${PO.map(x => `<option>${x}</option>`).join('')}</select>
       <select class="select sm" id="f-ty" aria-label="Filter by claim type"><option value="">All claim types</option>${TP.TYPES.map(x => `<option>${x}</option>`).join('')}</select>
+      ${isMgr ? `<select class="select sm" id="f-court" aria-label="Filter by court"><option value="">All courts</option>${[...new Set(TP.claims.map(c => c.court).filter(Boolean))].sort().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>` : ''}
+      ${isMgr ? `<select class="select sm" id="f-evt" aria-label="Filter by event"><option value="">All events</option>${(TP.EVENTS || []).map(x => `<option value="${esc(x.id)}">${esc(x.id)}</option>`).join('')}</select>` : ''}
       <span id="fchips" style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto"></span>
     </div>
   </div>
@@ -346,9 +369,12 @@
   </div>
 </div>`;
 
-    const after = (root) => {
+        const after = (root) => {
       const $ = (s) => root.querySelector(s);
       $('#f-sla').value = st.sla; $('#f-pr').value = st.priority;
+      if ($('#f-handler')) $('#f-handler').value = st.handler;
+      if ($('#f-court')) $('#f-court').value = st.court;
+      if ($('#f-evt')) $('#f-evt').value = st.event;
 
       const drawTabs = () => {
         $('#tabs').style.display = 'flex';
@@ -357,7 +383,13 @@
         const all = qb.length;
         const active = st.stage;
         $('#tabs').innerHTML = `<button class="tab ${!active ? 'on' : ''}" data-k="" data-f="stage">All <em>${num(all)}</em></button>` + tabs.map(t => `<button class="tab ${active === t.key ? 'on' : ''}" data-k="${t.key}" data-f="${t.f}">${esc(t.label)} <em>${num(t.n)}</em></button>`).join('');
-        const ch = []; if (st.pending) ch.push(['pending', 'Pending actions']); if (st.inv) ch.push(['inv', 'Active investigations']); if (st.hearing) ch.push(['hearing', 'Hearings this week']);
+        const ch = [];
+        if (st.pending) ch.push(['pending', 'Pending actions']);
+        if (st.inv) ch.push(['inv', 'Active investigations']);
+        if (st.hearing) ch.push(['hearing', 'Hearings this week']);
+        if (st.fatal) ch.push(['fatal', 'Fatal / Priority']);
+        if (st.major) ch.push(['major', 'Major Loss ≥ ₹25L']);
+        if (st.view === 'unassigned') ch.push(['unassigned', 'Unassigned Only']);
         $('#fchips').innerHTML = ch.map(c => `<span class="chip lg" style="--c:#2563eb">${c[1]} <a data-x="${c[0]}" style="cursor:pointer">${icon('x', 12)}</a></span>`).join('');
       };
 
@@ -540,6 +572,86 @@
 
         const rows = filtered(); const pages = Math.max(1, Math.ceil(rows.length / st.size)); st.page = Math.min(st.page, pages);
         const slice = rows.slice((st.page - 1) * st.size, st.page * st.size);
+
+        if (isMgr && st.view === 'hold') {
+          $('#thead').innerHTML = `<tr>
+            <th class="wq-col-chk" style="width:36px"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
+            ${th('id', 'Claim', 1)}${th('claimant', 'Claimant', 1)}${th('status', 'Status', 1)}${th('o', 'Handler', 1)}<th>Hold Reason</th><th>Review Date</th><th class="wq-actions-th" style="text-align:right">Actions</th>
+          </tr>`;
+          $('#tbody').innerHTML = slice.map(c => `
+            <tr data-id="${c.slug}" class="${st.sel.has(c.id) ? 'sel' : ''}">
+              <td class="wq-col-chk"><input type="checkbox" data-sel="${c.id}" ${st.sel.has(c.id) ? 'checked' : ''}></td>
+              <td class="id"><div class="wq-claim-id">${esc(c.id)}</div></td>
+              <td><div style="font-weight:600">${esc(c.claimant)}</div><span class="sub">${esc(c.loss)}</span></td>
+              <td>${TP.statusChip(c.status)}</td>
+              <td>${esc(c.handler || 'Unassigned')}</td>
+              <td>${esc(c.heldReason || c.holdReason || 'Pending review')}</td>
+              <td class="mono">${c.heldReviewDate ? 'Scheduled: ' + TP.fmtDate(c.heldReviewDate) : esc(c.holdReviewDate || 'Scheduled: Review pending')}</td>
+              <td class="wq-actions-cell" style="white-space:nowrap;text-align:right">
+                <button type="button" class="btn sm" data-mgr-release="${c.slug}" style="color:#059669">${icon('check', 12)} Release Hold</button>
+                <a class="btn sm" href="#/p/${p.slug}/claim/${c.slug}">View</a>
+              </td>
+            </tr>
+          `).join('') || `<tr><td colspan="8"><div class="empty">No claims currently on hold</div></td></tr>`;
+          const pg = []; for (let i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - st.page) <= 1) pg.push(i); else if (pg[pg.length - 1] !== '…') pg.push('…');
+          $('#pager').innerHTML = `<span>Showing <b>${rows.length ? (st.page - 1) * st.size + 1 : 0}–${Math.min(rows.length, st.page * st.size)}</b> of <b>${num(rows.length)}</b> on-hold claims</span>
+            <span class="sp"><button type="button" data-p="${st.page - 1}" ${st.page === 1 ? 'disabled' : ''}>‹</button>${pg.map(x => x === '…' ? '<span style="padding:0 4px">…</span>' : `<button type="button" data-p="${x}" class="${x === st.page ? 'on' : ''}">${x}</button>`).join('')}<button type="button" data-p="${st.page + 1}" ${st.page === pages ? 'disabled' : ''}>›</button></span>`;
+          $('#bulk').innerHTML = '';
+          drawTabs();
+          return;
+        }
+
+        if (isMgr) {
+          $('#thead').innerHTML = `<tr>
+            <th class="wq-col-chk" style="width:36px"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
+            ${th('id', 'Claim', 1)}
+            ${th('claimant', 'Claimant', 1)}
+            ${th('status', 'Status', 1)}
+            ${th('priority', 'Priority', 1)}
+            ${th('court', 'Court / Tribunal', 1)}
+            ${th('o', 'Handler', 1)}
+            ${th('sla', 'SLA', 1)}
+            ${th('age', 'Age', 1)}
+            ${th('nextAction', 'Next action', 1)}
+            <th class="wq-actions-th" style="width:104px;text-align:right">Actions</th>
+          </tr>`;
+          $('#tbody').innerHTML = slice.map(c => {
+            const na = TP.nextActionOf(c);
+            const slaInfo = TP.sla(c, p.slug);
+            const isOverdueRow = slaInfo.state === 'breached' || na.isOverdue;
+            const rowCls = [st.sel.has(c.id) ? 'sel' : '', isOverdueRow ? 'wq-row-overdue' : ''].filter(Boolean).join(' ');
+            return `<tr data-id="${c.slug}" class="${rowCls}">
+              <td class="wq-col-chk"><input type="checkbox" data-sel="${c.id}" aria-label="Select claim ${esc(c.id)}" ${st.sel.has(c.id) ? 'checked' : ''}></td>
+              <td class="id">
+                <div class="wq-claim-id">${esc(c.id)}${c.onHold ? ' <span class="chip amber" style="font-size:10px;padding:1px 6px">Hold</span>' : ''}${c.eventTag ? ` <span class="chip" style="--c:#8b5cf6;font-size:10px;padding:1px 6px">${esc(c.eventTag)}</span>` : ''}</div>
+              </td>
+              <td><div style="font-weight:600;color:var(--text)">${esc(c.claimant)}</div>${lossBadge(c)}</td>
+              <td>${TP.statusChip(c.status)}</td>
+              <td>${TP.prioChip(c.priority)}</td>
+              <td><div style="font-weight:600">${esc(c.court || '—')}</div><span class="sub">${esc(c.caseNo || c.city || 'Pre-litigation')}</span></td>
+              <td>${c.handler ? esc(c.handler) : '<span class="chip amber" style="font-size:10.5px">Unassigned</span>'}</td>
+              <td>${TP.slaChip(c, p.slug)}</td>
+              <td class="mono">${c.ageDays}d</td>
+              <td class="wq-next-act-cell"><div class="wq-next-act-txt" title="${esc(na.text)}">${esc(na.text)}</div></td>
+              <td class="wq-actions-cell" style="white-space:nowrap;text-align:right">
+                <div style="display:inline-flex;align-items:center;gap:4px">
+                  <button type="button" class="icon-btn wq-action-btn wq-view-btn" data-act="view-claim" data-id="${c.slug}" title="View Claim Summary">${icon('eye', 14)}</button>
+                  <button type="button" class="icon-btn wq-action-btn wq-lifecycle-btn" data-act="lifecycle-claim" data-id="${c.slug}" title="Open Claim 360">${icon('fileEdit', 14)}</button>
+                  <button type="button" class="icon-btn wq-action-btn wq-more-btn" data-act="row-menu" data-id="${c.slug}" title="More actions">${icon('moreVertical', 14)}</button>
+                </div>
+              </td>
+            </tr>`;
+          }).join('') || `<tr><td colspan="11"><div class="empty">${icon('inbox', 30)}<p style="margin-top:8px">No claims match these filters</p></div></td></tr>`;
+
+          const pg = []; for (let i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - st.page) <= 1) pg.push(i); else if (pg[pg.length - 1] !== '…') pg.push('…');
+          $('#pager').innerHTML = `<span>Showing <b>${rows.length ? (st.page - 1) * st.size + 1 : 0}–${Math.min(rows.length, st.page * st.size)}</b> of <b>${num(rows.length)}</b> claims</span>
+            <span class="sp"><button type="button" aria-label="Previous page" data-p="${st.page - 1}" ${st.page === 1 ? 'disabled' : ''}>‹</button>${pg.map(x => x === '…' ? '<span style="padding:0 4px">…</span>' : `<button type="button" data-p="${x}" class="${x === st.page ? 'on' : ''}">${x}</button>`).join('')}<button type="button" aria-label="Next page" data-p="${st.page + 1}" ${st.page === pages ? 'disabled' : ''}>›</button></span>`;
+          const n = st.sel.size;
+          $('#bulk').innerHTML = n ? `<div class="bulk"><b>${n} selected</b><button class="btn sm" data-bulk="mgr-reassign">${icon('users', 13)} Reassign</button><button class="btn sm" data-bulk="mgr-hearing">${icon('calendar', 13)} Update hearing dates</button><button class="btn sm" data-bulk="mgr-remind">${icon('bell', 13)} Send reminders</button><button class="btn sm" data-bulk="mgr-advocate">${icon('gavel', 13)} Change advocate</button><button class="btn sm" data-bulk="mgr-event">${icon('flag', 13)} Tag as event</button><button class="btn sm" data-bulk="clr">${icon('x', 14)}</button></div>` : '';
+          drawTabs();
+          return;
+        }
+
         const colCount = 18 + (st.view === 'team' ? 1 : 0);
 
         $('#thead').innerHTML = `<tr>
@@ -656,19 +768,30 @@
         st.stage = b.dataset.k || '';
         st.page = 1;
         if (st.view === 'tasks' || st.view === 'intimated') {
-          st.view = 'my';
+          st.view = isMgr ? 'team' : 'my';
           const vw = $('#view');
           if (vw) {
-            vw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === 'my'));
+            vw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === st.view));
           }
         }
         draw();
       });
-      $('#fchips').addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; st[x.dataset.x === 'hearing' ? 'hearing' : x.dataset.x] = x.dataset.x === 'hearing' ? '' : false; draw(); });
+      $('#fchips').addEventListener('click', e => {
+        const x = e.target.closest('[data-x]');
+        if (!x) return;
+        const k = x.dataset.x;
+        if (k === 'hearing') st.hearing = '';
+        else if (k === 'unassigned') st.view = isMgr ? 'team' : 'my';
+        else st[k] = false;
+        draw();
+      });
       $('#qs').addEventListener('input', e => { st.text = e.target.value.trim(); st.page = 1; draw(); });
       $('#f-sla').addEventListener('change', e => { st.sla = e.target.value; st.page = 1; draw(); });
       $('#f-pr').addEventListener('change', e => { st.priority = e.target.value; st.page = 1; draw(); });
       $('#f-ty').addEventListener('change', e => { st.type = e.target.value; st.page = 1; draw(); });
+      if ($('#f-handler')) $('#f-handler').addEventListener('change', e => { st.handler = e.target.value; st.page = 1; draw(); });
+      if ($('#f-court')) $('#f-court').addEventListener('change', e => { st.court = e.target.value; st.page = 1; draw(); });
+      if ($('#f-evt')) $('#f-evt').addEventListener('change', e => { st.event = e.target.value; st.page = 1; draw(); });
       const vw = $('#view'); if (vw) vw.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.view = b.dataset.v; vw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); st.page = 1; draw(); });
       const exp = $('#exp'); if (exp) exp.addEventListener('click', () => { TP.exportCSV(filtered(), (opts.all ? 'claims' : p.slug + '-queue'), p.slug); TP.toast('Exported ' + filtered().length + ' claims to CSV', 'download'); });
 
@@ -681,6 +804,22 @@
         if (cb) {
           cb.checked ? st.sel.add(cb.dataset.sel) : st.sel.delete(cb.dataset.sel);
           draw();
+          return;
+        }
+
+        const releaseBtn = e.target.closest('[data-mgr-release]');
+        if (releaseBtn) {
+          e.stopPropagation();
+          const c = TP.byId[releaseBtn.dataset.mgrRelease];
+          if (c) {
+            c.onHold = false;
+            c.holdHistory = c.holdHistory || [];
+            c.holdHistory.unshift({ action: 'Released by Manager', date: new Date().toISOString().slice(0, 10), actor: p.user.name, remarks: 'Hold released from Team Work Queue' });
+            if (TP.addAudit) TP.addAudit(c, p.user.name, 'Hold Released', 'Released by Claims Manager');
+            TP.touch();
+            TP.toast(`Hold released for ${c.id}`, 'check');
+            draw();
+          }
           return;
         }
 
@@ -985,11 +1124,91 @@
       if (tblScroll) tblScroll.addEventListener('scroll', closeRowMenu, { passive: true });
       $('#pager').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { st.page = +b.dataset.p; draw(); } });
       $('#bulk').addEventListener('click', e => {
-        const b = e.target.closest('[data-bulk]'); if (!b) return; const ids = [...st.sel]; const cs = ids.map(id => TP.byId[id.replace('/', '-')]);
-        if (b.dataset.bulk === 'clr') st.sel.clear();
-        if (b.dataset.bulk === 'csv') TP.exportCSV(cs, 'selected-claims', p.slug);
-        if (b.dataset.bulk === 'assign') { cs.forEach(c => c.handler = p.user.name); TP.toast(cs.length + ' claims assigned to you', 'user'); st.sel.clear(); }
-        if (b.dataset.bulk === 'adv') {
+        const b = e.target.closest('[data-bulk]'); if (!b) return; const ids = [...st.sel]; const cs = ids.map(id => TP.byId[id.replace('/', '-')]).filter(Boolean);
+        const bulkType = b.dataset.bulk;
+        if (bulkType === 'clr') { st.sel.clear(); draw(); return; }
+        if (bulkType === 'csv') { TP.exportCSV(cs, 'selected-claims', p.slug); draw(); return; }
+        if (bulkType === 'assign') { cs.forEach(c => c.handler = p.user.name); TP.toast(cs.length + ' claims assigned to you', 'user'); st.sel.clear(); draw(); return; }
+        if (bulkType === 'mgr-remind') {
+          cs.forEach(c => { if (TP.addAudit) TP.addAudit(c, p.user.name, 'Manager Reminder Sent', 'Urgent follow-up reminder issued from Team Queue'); });
+          TP.toast(`Sent reminders for ${cs.length} claim(s)`, 'bell');
+          st.sel.clear(); draw(); return;
+        }
+        if (bulkType === 'mgr-reassign') {
+          TP.openModal(`
+            <div class="modal-h"><h3>Bulk Reassign (${cs.length} claims)</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 18)}</button></div>
+            <div class="modal-b"><div class="form">
+              <div class="field full"><label>New Handler *</label><select id="blk-h">${(TP.HANDLERS || []).map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}</select></div>
+              <div class="field full"><label>Reason *</label><textarea id="blk-r" rows="2" placeholder="Mandatory reassignment reason…"></textarea></div>
+            </div></div>
+            <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="blk-go">Reassign Selected</button></div>
+          `);
+          document.getElementById('blk-go').onclick = () => {
+            const h = document.getElementById('blk-h').value;
+            const r = (document.getElementById('blk-r').value || '').trim();
+            if (!r) { TP.toast('Reassignment reason is mandatory', 'alert'); return; }
+            cs.forEach(c => {
+              const prev = c.handler || 'Unassigned';
+              c.handler = h;
+              if (TP.addAudit) TP.addAudit(c, p.user.name, `Bulk Reassigned (${prev} -> ${h})`, r);
+            });
+            TP.touch(); TP.closeAll(); st.sel.clear(); TP.toast(`Reassigned ${cs.length} claim(s) to ${h}`, 'user'); draw();
+          };
+          return;
+        }
+        if (bulkType === 'mgr-hearing') {
+          const defDate = TP.addDays(TP.today, 7).toISOString().slice(0, 10);
+          TP.openModal(`
+            <div class="modal-h"><h3>Update Scheduled Hearing Dates (${cs.length})</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 18)}</button></div>
+            <div class="modal-b"><div class="form"><div class="field full"><label>Scheduled Hearing Date *</label><input type="date" id="blk-hd" value="${defDate}"></div></div></div>
+            <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="blk-hd-go">Update Dates</button></div>
+          `);
+          document.getElementById('blk-hd-go').onclick = () => {
+            const val = document.getElementById('blk-hd').value;
+            if (!val) { TP.toast('Select a scheduled hearing date', 'alert'); return; }
+            const dt = new Date(val);
+            cs.forEach(c => { c.nextHearing = dt; if (TP.addAudit) TP.addAudit(c, p.user.name, 'Scheduled Hearing Updated', 'Scheduled: ' + TP.fmtDate(dt)); });
+            TP.touch(); TP.closeAll(); st.sel.clear(); TP.toast(`Updated scheduled hearing date for ${cs.length} claim(s)`, 'calendar'); draw();
+          };
+          return;
+        }
+        if (bulkType === 'mgr-advocate') {
+          const advs = (TP.PROVIDERS || []).filter(x => x.type === 'Advocate');
+          TP.openModal(`
+            <div class="modal-h"><h3>Change Panel Advocate (${cs.length})</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 18)}</button></div>
+            <div class="modal-b"><div class="form">
+              <div class="field full"><label>Target Panel Advocate *</label><select id="blk-adv">${advs.map(a => `<option value="${esc(a.name)}">${esc(a.name)} (${esc(a.jurisdiction)})</option>`).join('')}</select></div>
+              <div class="field full"><label>Substitution Reason *</label><input type="text" id="blk-adv-r" placeholder="Reason for advocate change…"></div>
+            </div></div>
+            <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="blk-adv-go">Change Advocate</button></div>
+          `);
+          document.getElementById('blk-adv-go').onclick = () => {
+            const newAdv = document.getElementById('blk-adv').value;
+            const r = (document.getElementById('blk-adv-r').value || '').trim() || 'Panel reallocation by Manager';
+            cs.forEach(c => {
+              const prevAdv = c.advocate || 'Not appointed';
+              c.advocate = newAdv;
+              if (TP.ADVOCATE_HISTORY) TP.ADVOCATE_HISTORY.unshift({ claimId: c.id, prevAdvocate: prevAdv, newAdvocate: newAdv, date: TP.today, reason: r });
+              if (TP.addAudit) TP.addAudit(c, p.user.name, `Advocate Changed (${prevAdv} -> ${newAdv})`, r);
+            });
+            TP.touch(); TP.closeAll(); st.sel.clear(); TP.toast(`Updated advocate for ${cs.length} claim(s)`, 'gavel'); draw();
+          };
+          return;
+        }
+        if (bulkType === 'mgr-event') {
+          TP.openModal(`
+            <div class="modal-h"><h3>Tag Claims to Event (${cs.length})</h3><button type="button" class="icon-btn" style="margin-left:auto" data-act="close">${icon('x', 18)}</button></div>
+            <div class="modal-b"><div class="form"><div class="field full"><label>Catastrophe / Mass-Casualty Event</label><select id="blk-ev">${(TP.EVENTS || []).map(ev => `<option value="${esc(ev.id)}">${esc(ev.id)} · ${esc(ev.title)}</option>`).join('')}</select></div></div></div>
+            <div class="modal-f"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" id="blk-ev-go">Tag Event</button></div>
+          `);
+          document.getElementById('blk-ev-go').onclick = () => {
+            const eid = document.getElementById('blk-ev').value;
+            TP.tagClaimEvent(cs, eid, p.user.name);
+            TP.closeAll(); st.sel.clear(); TP.toast(`Tagged ${cs.length} claim(s) to ${eid}`, 'flag'); draw();
+          };
+          return;
+        }
+        if (bulkType === 'adv') {
           let k = 0, blockedMsg = '';
           cs.forEach(c => {
             const nx = TP.STATUS[c.status].next[0];

@@ -45,13 +45,43 @@
     else if (sub === 'legal') {
       page = TP.pages.legal(p, q);
       view = 'legal';
-      title = 'Legal & Litigation';
-      opts = { sub: 'Manage legal cases, court proceedings and litigation activities.' };
+      title = p.slug === 'claims_manager' ? 'Legal Workbench' : 'Legal & Litigation';
+      opts = { sub: p.slug === 'claims_manager' ? 'Portfolio court matters, hearings, awards & appeals (view only).' : 'Manage legal cases, court proceedings and litigation activities.' };
+    }
+    else if (sub === 'allocation' && TP.pages.allocation) {
+      page = TP.pages.allocation(p, q);
+      view = 'allocation';
+      title = 'Allocation & Routing';
+      opts = { sub: 'Assign unassigned claims, review handler requests, escalations, rules & events.' };
+    }
+    else if (sub === 'approvals' && TP.pages.approvals) {
+      page = TP.pages.approvals(p, q);
+      view = 'approvals';
+      title = 'Approvals';
+      opts = { sub: 'Track approval pendency by level & type (owned by Claims Approver).' };
+    }
+    else if (sub === 'sla' && TP.pages.sla) {
+      page = TP.pages.sla(p, q);
+      view = 'sla';
+      title = 'SLA & TAT';
+      opts = { sub: 'Monitor turnaround compliance, breach escalations & clock-stopped claims.' };
+    }
+    else if (sub === 'providers' && TP.pages.providers) {
+      page = TP.pages.providers(p, q);
+      view = 'providers';
+      title = 'Providers & Panel';
+      opts = { sub: 'Manage advocate & investigator ratings and panel deactivation/blacklisting requests.' };
+    }
+    else if (sub === 'capabilities' && TP.pages.capabilities) {
+      page = TP.pages.capabilities(p, q);
+      view = 'capabilities';
+      title = 'Requirements Catalogue';
+      opts = { sub: 'Capabilities mapped to the ' + p.name + ' persona.' };
     }
     else if (sub === 'queue') {
       page = TP.pages.queue(p, q);
       view = 'queue';
-      title = p.slug === 'claimant' ? 'My Claims' : 'Work Queue';
+      title = p.slug === 'claimant' ? 'My Claims' : (p.slug === 'claims_manager' ? 'Team Work Queue' : 'Work Queue');
       opts = { sub: p.slug === 'claimant' ? 'Track the status of your claims.' : 'Manage your claims and team priorities with SLA tracking.' };
     }
     else if (sub === 'claims') {

@@ -192,6 +192,52 @@
     });
     claims.slice(20, 29).forEach(c => { c.fraudTrigger = true; });
 
+    // Claims Manager store seeding (strictly non-Dakshata claims so Handler's 147 claims remain intact)
+    const mgrPool = claims.filter(c => c.handler !== ME && !['closed', 'paid', 'repudiated'].includes(c.status) && c.stage !== 'Archive' && !c.onHold);
+    // 1. Unassigned claims (12 claims across courts, stages & loss types)
+    mgrPool.slice(0, 12).forEach(c => {
+      c.handler = '';
+      c.unassignedSince = TP.addDays(today, -(1 + (c.n % 5)));
+    });
+    // 2. Reassignment requests submitted by handlers (5 claims)
+    const reqReasons = ['Tribunal transfer jurisdiction mismatch', 'Handler on planned leave', 'High-value exposure escalation requested', 'Language & regional court alignment', 'Bandwidth balancing across desk'];
+    mgrPool.slice(12, 17).forEach((c, idx) => {
+      c.reassignmentRequest = {
+        requestedBy: c.handler,
+        reason: reqReasons[idx],
+        requestedDate: TP.addDays(today, -(idx + 1)),
+        suggestedTeam: c.reserve >= 25 || c.loss === 'Death' ? 'Senior / Legal Desk' : 'Claims Handling'
+      };
+    });
+    // 3. Escalated claims (leave, inactivity, SLA breach)
+    const escReasons = ['SLA Breach (>3d overdue)', 'Handler Leave Coverage', 'Inactivity (>14d no update)', 'SLA Breach (Critical Fatal)', 'Inactivity (>21d stalled)'];
+    const escSteps = ['Level 2 – Claims Manager', 'Level 1 – Team Lead', 'Level 2 – Claims Manager', 'Level 3 – Zonal Head', 'Level 2 – Claims Manager'];
+    mgrPool.slice(17, 22).forEach((c, idx) => {
+      c.escalation = {
+        reason: escReasons[idx],
+        step: escSteps[idx],
+        escalatedOn: TP.addDays(today, -(2 + idx))
+      };
+    });
+    // 4. Mass-casualty / catastrophe event tags (#8, #29)
+    claims.filter(c => c.st === 'TN' && c.handler !== ME && !['closed', 'repudiated'].includes(c.status)).slice(0, 4).forEach(c => { c.eventTag = 'EVT-2025-TN01'; });
+    claims.filter(c => c.st === 'MH' && c.handler !== ME && !['closed', 'repudiated'].includes(c.status)).slice(0, 3).forEach(c => { c.eventTag = 'EVT-2025-MH02'; });
+    // 5. Clock-stopped claims (#233)
+    const stopReasons = [
+      'Pending with Court – Tribunal adjournment',
+      'Pending with Claimant – Succession & bank KYC',
+      'Pending with Court – LCR awaited from Sessions',
+      'Pending with Claimant – Disability Board appearance',
+      'Pending with IO – Final charge sheet awaited',
+      'Pending with Court – High Court stay order'
+    ];
+    claims.filter(c => c.litigated && !c.onHold && c.stage !== 'Archive').slice(0, 6).forEach((c, idx) => {
+      c.clockStopped = true;
+      c.clockStopReason = stopReasons[idx];
+      c.clockStoppedOn = TP.addDays(today, -(8 + idx * 4));
+      c.clockStopDays = 8 + idx * 4;
+    });
+
     return claims;
   }
 
@@ -263,10 +309,11 @@
     if (p.slug === 'recovery') {
       return c.status === 'recovery_pending';
     }
-    if (p.slug === 'claims_manager') return true;
+    if (p.slug === 'claims_manager') return false;
     if (Array.isArray(p.statuses)) return p.statuses.includes(c.status);
     return false;
   };
+  TP.canManagerAct = (p, c) => !!(p && p.slug === 'claims_manager' && c && c.status !== 'closed');
 
   TP.closureChecklistStatus = (c) => {
     const isCourtOpen = !!((c.litigated && ['petition_received', 'ws_due', 'under_trial', 'lok_adalat', 'award_passed'].includes(c.status)) || c.courtCaseOpen);
@@ -1623,4 +1670,139 @@ Authorized Signatory`,
     return scopeCache[k];
   };
   TP.me = ME;
+
+  /* ---- Claims Manager Helpers & Masters (Store-backed) ---- */
+  TP.EVENTS = [
+    { id: 'EVT-2025-TN01', title: 'NH-48 Tindivanam Highway Multi-Vehicle Pile-Up', date: TP.addDays(today, -19), location: 'Tindivanam, Tamil Nadu', severity: 'Major Catastrophe' },
+    { id: 'EVT-2025-MH02', title: 'Pune–Mumbai Expressway Bus & Carrier Collision', date: TP.addDays(today, -32), location: 'Khalapur, Maharashtra', severity: 'Mass Casualty' }
+  ];
+
+  TP.tagClaimEvent = (claimOrList, eventId, actor) => {
+    const list = Array.isArray(claimOrList) ? claimOrList : [claimOrList];
+    const evt = TP.EVENTS.find(e => e.id === eventId) || TP.EVENTS[0];
+    if (!evt) return 0;
+    let count = 0;
+    list.forEach(c => {
+      if (!c) return;
+      c.eventTag = evt.id;
+      if (TP.addAudit) TP.addAudit(c, actor || 'Claims Manager', 'Tagged to Event (' + evt.id + ')', evt.title);
+      count++;
+    });
+    TP.touch();
+    return count;
+  };
+
+  TP.HANDLER_SKILLS = {
+    'Dakshata A A': { skills: ['Death', 'High-Value', 'MACT'], limit: 160 },
+    'Karthik Raman': { skills: ['Death', 'Appeals', 'Litigation'], limit: 220 },
+    'Meena Subramanian': { skills: ['Disability', 'Grievous Injury'], limit: 220 },
+    'Rohit Verma': { skills: ['TPPD', 'Simple Injury', 'Lok Adalat'], limit: 220 },
+    'Ananya Iyer': { skills: ['Disability', 'FastDAR', 'Offer'], limit: 220 },
+    'Imran Sheikh': { skills: ['Recovery', 'MACT', 'Hit & Run'], limit: 220 }
+  };
+
+  TP.ALLOCATION_RULES = [
+    { id: 'RUL-01', jurisdiction: 'Chennai / Madras HC', claimType: 'Death / Multiple Fatality', valueBand: '> ₹25 Lakhs', targetSkill: 'Senior Handler · Death / Litigation', ruleText: 'Auto-route fatal & high-exposure matters to Senior Handler (Karthik Raman / Legal Desk)' },
+    { id: 'RUL-02', jurisdiction: 'Mumbai / Pune MACT', claimType: 'Grievous Injury / Disability', valueBand: '₹5L – ₹25L', targetSkill: 'Disability / FastDAR', ruleText: 'Match disability quantum cases to handlers certified in Medico-Legal Assessment (Ananya Iyer / Meena Subramanian)' },
+    { id: 'RUL-03', jurisdiction: 'All Tribunals', claimType: 'Simple Injury / TPPD', valueBand: '≤ ₹5 Lakhs', targetSkill: 'TPPD / Simple Injury', ruleText: 'Round-robin load balancing under 220 active claims threshold (Rohit Verma / Imran Sheikh)' },
+    { id: 'RUL-04', jurisdiction: 'All Regions', claimType: 'Mass-Casualty / Catastrophe Event', valueBand: 'Any', targetSkill: 'Designated Event Lead', ruleText: 'Consolidate all event-tagged claims under a single lead desk for uniform liability stand' }
+  ];
+
+  TP.SLA_PARAMS = [
+    { stage: 'Intimation', claimType: 'All TP', targetDays: 2, escL1: 'Day 2 (Team Lead)', escL2: 'Day 4 (Claims Manager)', statutory: 'Sec 158(6) / FAR 48h' },
+    { stage: 'Validation', claimType: 'Policy / NBNR', targetDays: 5, escL1: 'Day 5 (Team Lead)', escL2: 'Day 7 (Claims Manager)', statutory: 'IRDAI 5-day policy check' },
+    { stage: 'Investigation', claimType: 'Death / Grievous', targetDays: 30, escL1: 'Day 25 (Risk Alert)', escL2: 'Day 30 (Claims Manager)', statutory: 'MV Act Form II DAR 30d' },
+    { stage: 'Legal', claimType: 'MACT Written Statement', targetDays: 30, escL1: 'Day 21 (Litigation)', escL2: 'Day 30 (Claims Manager)', statutory: 'CPC / MACT Summons 30d' },
+    { stage: 'Settlement', claimType: 'Offer to Payment', targetDays: 15, escL1: 'Day 12 (Finance)', escL2: 'Day 15 (Zonal Head)', statutory: 'Sec 149 / Award Deposit 30d' },
+    { stage: 'Closure', claimType: 'Post-Pay Reconciliation', targetDays: 10, escL1: 'Day 8 (Handler)', escL2: 'Day 10 (Claims Manager)', statutory: 'Zero-reserve audit closure' }
+  ];
+
+  TP.AUTHORITY_MATRIX = [
+    { role: 'Claims Handler', reserve: 'Up to ₹5L', offer: 'Up to ₹3L', compromise: 'No', awardPay: 'Recommend only', appeal: 'No', denial: 'Raise only', expense: 'Up to ₹15k' },
+    { role: 'Branch Approver', reserve: 'Up to ₹15L', offer: 'Up to ₹10L', compromise: 'Up to ₹8L', awardPay: 'Up to ₹15L', appeal: 'Recommend', denial: 'Up to ₹5L', expense: 'Up to ₹50k' },
+    { role: 'Zonal Approver', reserve: 'Up to ₹35L', offer: 'Up to ₹25L', compromise: 'Up to ₹20L', awardPay: 'Up to ₹35L', appeal: 'Yes', denial: 'Up to ₹20L', expense: 'Up to ₹1.5L' },
+    { role: 'Technical Committee', reserve: 'Up to ₹75L', offer: 'Up to ₹50L', compromise: 'Up to ₹45L', awardPay: 'Up to ₹75L', appeal: 'Yes (HC)', denial: 'Up to ₹50L', expense: 'Up to ₹3L' },
+    { role: 'National / Corporate', reserve: 'Unlimited', offer: 'Unlimited', compromise: 'Unlimited', awardPay: 'Unlimited', appeal: 'SC / HC', denial: 'Unlimited', expense: 'Unlimited' }
+  ];
+
+  const RESERVE_BANDS = {
+    Death: { min: 15, max: 48 },
+    'Grievous Injury': { min: 4, max: 22 },
+    'Simple Injury': { min: 0.5, max: 4.5 },
+    'TP Property Damage': { min: 0.3, max: 3.0 }
+  };
+
+  TP.claimFinancials = (c) => {
+    const res = Number(c.reserve) || 0;
+    const isPreReg = ['intimated', 'nbnr', 'policy_validation'].includes(c.status);
+    const hasOffer = ['offer_made', 'pending_approval', 'payment_initiated', 'payment_failed', 'paid', 'recovery_pending', 'closed'].includes(c.status);
+    const hasAward = !!c.litigated && ['award_passed', 'award_compliance', 'appeal', 'payment_initiated', 'paid', 'recovery_pending', 'closed'].includes(c.status);
+    const isPaid = ['paid', 'recovery_pending', 'closed'].includes(c.status);
+    const claimed = isPreReg ? 0 : +(res * 1.4).toFixed(2);
+    const offered = hasOffer && res > 0 ? +(res * 0.85).toFixed(2) : 0;
+    const awarded = hasAward && res > 0 ? +(res * 0.92).toFixed(2) : 0;
+    const paid = isPaid && res > 0 ? +(res * 0.9).toFixed(2) : 0;
+    const band = RESERVE_BANDS[c.loss] || { min: 0.5, max: 25 };
+    const outOfTolerance = !isPreReg && res > 0 && (res < band.min || res > band.max);
+    const majorLoss = res >= 25;
+    return { claimed, offered, awarded, paid, outOfTolerance, majorLoss, band };
+  };
+
+  TP.approvalPendencyOf = (c) => {
+    const needMap = {
+      pending_approval: c.loss === 'Death' || c.reserve >= 25 ? 'Committee' : 'Offer / Proposal',
+      offer_made: 'Offer / Proposal',
+      liability_assessment: 'Liability Decision',
+      lok_adalat: 'Compromise',
+      reopened: 'Reopen'
+    };
+    const type = needMap[c.status];
+    if (!type) return null;
+    if (c.status === 'liability_assessment' && (c.n % 3 !== 0)) return null;
+    const res = Number(c.reserve) || 0;
+    const level = res >= 50 ? 'Corporate' : res >= 35 ? 'National' : res >= 20 ? 'Technical' : res >= 10 ? 'Zonal' : 'Branch';
+    const pendingAge = Math.max(1, (c.ageDays % 28) + 1);
+    return {
+      claim: c,
+      type,
+      amount: res,
+      level,
+      approverRole: 'Claims Approver',
+      age: pendingAge,
+      breached: TP.sla(c, 'claims_manager').state === 'breached' || pendingAge > 7
+    };
+  };
+
+  TP.PROVIDERS = [
+    { code: 'ADV-101', name: 'Adv. R. Sankaranarayanan', type: 'Advocate', jurisdiction: 'MACT Chennai · Madras HC', panelStatus: 'Active', outcomeScore: 91, avgCost: 0.42, avgTat: 18, rating: 4.8 },
+    { code: 'ADV-102', name: 'Adv. M. Jayakumar', type: 'Advocate', jurisdiction: 'MACT Chennai · Chengalpattu', panelStatus: 'Active', outcomeScore: 86, avgCost: 0.36, avgTat: 21, rating: 4.5 },
+    { code: 'ADV-103', name: 'Adv. K. Meenakshi', type: 'Advocate', jurisdiction: 'MACT Madurai · Trichy', panelStatus: 'Active', outcomeScore: 88, avgCost: 0.34, avgTat: 19, rating: 4.6 },
+    { code: 'ADV-104', name: 'Adv. V. Karthikeyan', type: 'Advocate', jurisdiction: 'MACT Coimbatore · Salem', panelStatus: 'Active', outcomeScore: 84, avgCost: 0.39, avgTat: 23, rating: 4.3 },
+    { code: 'ADV-105', name: 'Adv. S. Balasubramanian', type: 'Advocate', jurisdiction: 'MACT Trichy · Thanjavur', panelStatus: 'Active', outcomeScore: 89, avgCost: 0.33, avgTat: 17, rating: 4.7 },
+    { code: 'ADV-106', name: 'Adv. R. Lakshmi', type: 'Advocate', jurisdiction: 'MACT Chennai · Lok Adalat', panelStatus: 'Active', outcomeScore: 93, avgCost: 0.38, avgTat: 15, rating: 4.9 },
+    { code: 'INV-201', name: 'Southern Motor Investigations', type: 'Investigator', jurisdiction: 'Tamil Nadu & Puducherry', panelStatus: 'Active', outcomeScore: 90, avgCost: 0.14, avgTat: 9, rating: 4.7 },
+    { code: 'INV-202', name: 'Deccan Claims Verification Unit', type: 'Investigator', jurisdiction: 'Telangana & Karnataka', panelStatus: 'Active', outcomeScore: 85, avgCost: 0.16, avgTat: 11, rating: 4.4 },
+    { code: 'INV-203', name: 'Western India MedLegal Assessors', type: 'Investigator', jurisdiction: 'Maharashtra & Gujarat', panelStatus: 'Active', outcomeScore: 82, avgCost: 0.18, avgTat: 13, rating: 4.2 },
+    { code: 'INV-204', name: 'Apex Spot Survey & IO Desk', type: 'Investigator', jurisdiction: 'Delhi NCR & Haryana', panelStatus: 'Active', outcomeScore: 79, avgCost: 0.15, avgTat: 14, rating: 4.0 }
+  ];
+  TP.PROVIDER_REQUESTS = [];
+  TP.ADVOCATE_HISTORY = [
+    { claimId: 'IN2025/00001', prevAdvocate: 'Adv. M. Jayakumar', newAdvocate: 'Adv. R. Sankaranarayanan', date: TP.addDays(today, -14), reason: 'High-exposure Death claim escalation (#123)' },
+    { claimId: 'IN2025/00513', prevAdvocate: 'Adv. V. Karthikeyan', newAdvocate: 'Adv. R. Lakshmi', date: TP.addDays(today, -9), reason: 'Tribunal bench transfer to MACT Bengaluru' }
+  ];
+
+  TP.qcSamplesOf = () => TP.claims
+    .filter(c => c.status === 'closed' || c.status === 'paid')
+    .slice(0, 14)
+    .map((c, idx) => ({
+      claimId: c.id,
+      slug: c.slug,
+      claimant: c.claimant,
+      qcType: c.status === 'paid' ? 'Pre-Payment QC' : 'Post-Payment Closed Sample',
+      reviewer: 'Shalini Iyer (QC Reviewer)',
+      score: 88 + (c.n % 12),
+      result: (c.n % 7 === 0) ? 'Observation Raised' : 'Passed',
+      note: (c.n % 7 === 0) ? 'Verify original discharge voucher counter-signature' : 'Documentation, reserve & payment checks compliant',
+      date: TP.addDays(today, -(idx + 2))
+    }));
 })();

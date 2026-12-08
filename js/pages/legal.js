@@ -162,7 +162,122 @@
     });
   }
 
+  function renderManagerLegalWorkbench(p, q) {
+    const litigated = TP.claims.filter(c => c.litigated && c.status !== 'closed');
+    const hearingsWeek = litigated.filter(c => c.nextHearing && (c.nextHearing - TP.today) / 864e5 >= 0 && (c.nextHearing - TP.today) / 864e5 <= 7);
+    const wsDue = litigated.filter(c => c.status === 'ws_due');
+    const awardsComply = litigated.filter(c => c.status === 'award_passed' || c.status === 'award_compliance');
+    const appealsDue = litigated.filter(c => c.status === 'appeal');
+
+    const mapRow = (c) => ({
+      id: c.id,
+      slug: c.slug,
+      caseNo: c.caseNo || 'Summons awaited',
+      court: c.court || c.city || '—',
+      advocate: c.advocate || 'To appoint (Legal)',
+      investigator: c.inv ? 'Assigned' : 'Completed / NA',
+      nextDate: c.nextHearing ? ('Scheduled: ' + TP.fmtDate(c.nextHearing)) : (c.hearing ? TP.fmtDate(c.hearing) : '—'),
+      status: TP.STATUS[c.status] ? TP.STATUS[c.status].label : c.status,
+      tone: TP.TONES[(TP.STATUS[c.status] || {}).tone] || '#2563eb'
+    });
+
+    const mgrSets = {
+      cases: litigated.slice(0, 30).map(mapRow),
+      hearings: hearingsWeek.map(mapRow),
+      ws: wsDue.map(mapRow),
+      awards: awardsComply.map(mapRow),
+      appeals: appealsDue.map(mapRow)
+    };
+    let activeKey = q && mgrSets[q.tab] ? q.tab : 'cases';
+
+    const courtMap = {};
+    litigated.forEach(c => { const k = c.court || 'Other Tribunal'; courtMap[k] = (courtMap[k] || 0) + 1; });
+    const byCourt = Object.entries(courtMap).sort((a, b) => b[1] - a[1]);
+
+    const mgrKpis = [
+      { key: 'cases', label: 'Active Cases', val: litigated.length, icon: 'gavel', tone: '#2563eb' },
+      { key: 'hearings', label: 'Hearings This Week', val: hearingsWeek.length, icon: 'calendar', tone: '#8b5cf6' },
+      { key: 'ws', label: 'Pending Written Statements', val: wsDue.length, icon: 'file', tone: '#ef4444' },
+      { key: 'awards', label: 'Awards to Comply', val: awardsComply.length, icon: 'flag', tone: '#f59e0b' },
+      { key: 'appeals', label: 'Appeals Due', val: appealsDue.length, icon: 'layers', tone: '#0ea5e9' }
+    ];
+    const mgrTabs = [
+      { key: 'cases', label: 'Cases' },
+      { key: 'hearings', label: 'Hearings This Week' },
+      { key: 'ws', label: 'Pending Written Statements' },
+      { key: 'awards', label: 'Awards to Comply' },
+      { key: 'appeals', label: 'Appeals Due' }
+    ];
+
+    const html = `
+      <div class="cc-card" style="background:#f8fbff;margin-bottom:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div style="font-size:12px;color:#334155">${icon('lock', 14)} <b>View Only for Claims Manager:</b> Panel advocate appointments, pleadings and petition registration are executed by Legal / Litigation Officer.</div>
+          <button type="button" class="btn sm" disabled title="Owned by Legal Officer" style="opacity:0.6;cursor:not-allowed">${icon('lock', 12)} Appoint Advocate (Legal Only)</button>
+        </div>
+      </div>
+
+      <div class="mgr-kpi-grid" style="grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:12px">
+        ${mgrKpis.map(k => `
+          <div class="kpi ${k.key === activeKey ? 'active' : ''}" data-mgr-lkpi="${k.key}" role="button" tabindex="0">
+            <div class="k-top"><div class="ico-tile" style="--c:${k.tone}">${icon(k.icon, 14)}</div><span>${esc(k.label)}</span></div>
+            <div class="k-val">${k.val}</div>
+          </div>
+        `).join('')}
+      </div>
+
+      <section class="cc-card" style="margin-bottom:12px">
+        <div class="cc-card-head"><h3 class="cc-card-title">${icon('building', 14)} Cases by Court / Tribunal</h3></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          ${byCourt.map(([ct, cnt]) => `<span class="cc-pill cc-pill-blue">${esc(ct)}: <b>${cnt}</b></span>`).join('')}
+        </div>
+      </section>
+
+      <div class="tabs" id="legal-tabs" style="margin-bottom:12px">
+        ${mgrTabs.map(t => `<button type="button" class="tab ${activeKey === t.key ? 'on' : ''}" data-mgr-ltab="${t.key}">${esc(t.label)} <em>${mgrSets[t.key].length}</em></button>`).join('')}
+      </div>
+
+      <section class="cc-card">
+        <div class="cc-table-wrap">
+          <table class="cc-table">
+            <thead><tr><th>Claim ID</th><th>Case No.</th><th>Court</th><th>Advocate</th><th>Hearing / Date</th><th>Status</th><th style="text-align:right">Action</th></tr></thead>
+            <tbody id="mgr-legal-tbody"></tbody>
+          </table>
+        </div>
+      </section>`;
+
+    return {
+      html,
+      after(root) {
+        if (!root) return;
+        const tbody = root.querySelector('#mgr-legal-tbody');
+        const draw = () => {
+          const rows = mgrSets[activeKey] || [];
+          tbody.innerHTML = rows.map(r => `
+            <tr>
+              <td class="mono"><a class="cc-claim-link" href="#/p/${p.slug}/claim/${esc(r.slug)}">${esc(r.id)}</a></td>
+              <td>${esc(r.caseNo)}</td>
+              <td>${esc(r.court)}</td>
+              <td>${esc(r.advocate)}</td>
+              <td class="mono">${esc(r.nextDate)}</td>
+              <td><span class="chip" style="--c:${r.tone}">${esc(r.status)}</span></td>
+              <td style="text-align:right"><a class="btn sm" href="#/p/${p.slug}/claim/${esc(r.slug)}">Open Claim</a></td>
+            </tr>
+          `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:14px">No matters in this category.</td></tr>';
+          root.querySelectorAll('[data-mgr-ltab]').forEach(b => b.classList.toggle('on', b.dataset.mgrLtab === activeKey));
+          root.querySelectorAll('[data-mgr-lkpi]').forEach(b => b.classList.toggle('active', b.dataset.mgrLkpi === activeKey));
+        };
+        root.querySelectorAll('[data-mgr-ltab]').forEach(b => b.onclick = () => { activeKey = b.dataset.mgrLtab; draw(); });
+        root.querySelectorAll('[data-mgr-lkpi]').forEach(b => b.onclick = () => { activeKey = b.dataset.mgrLkpi; draw(); });
+        draw();
+      }
+    };
+  }
+
   TP.pages.legal = (p, q) => {
+    if (p.slug === 'claims_manager') {
+      return renderManagerLegalWorkbench(p, q);
+    }
     let activeKey = q && DATA[q.tab] ? q.tab : 'cases';
 
     const kpiHtml = KPIS.map(k => {
