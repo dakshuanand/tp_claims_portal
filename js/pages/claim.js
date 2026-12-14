@@ -196,60 +196,78 @@
       const injuryTxt = c.loss === 'TP Property Damage'
         ? (parEx.tppd.property || 'Not captured') + ' · ' + (parEx.tppd.claimedAmount || 'Not captured')
         : `${parEx.injury.nature} · Hospital: ${c.hospital || parEx.injury.hospital || 'Not captured'}${parEx.injury.disabilityClaimed ? ' · ' + parEx.injury.disabilityClaimed : ''}`;
+      const nextActText = TP.nextActionOf ? TP.nextActionOf(c).text : (TP.STATUS[c.status] ? TP.STATUS[c.status].label : c.stage);
+
+      const refRow = (ico, tone, label, val, opts) => {
+        opts = opts || {};
+        return `
+          <div class="c360-ref-row">
+            <span class="c360-ref-ico" style="--ic:${tone}">${icon(ico, 13)}</span>
+            <span class="c360-ref-lbl">${esc(label)}</span>
+            <span class="c360-ref-val${opts.bold ? ' is-key' : ''}${opts.mono ? ' mono' : ''}">${opts.raw ? val : esc(val || '—')}</span>
+          </div>`;
+      };
+
+      const leftRows = [
+        refRow('clock', '#f59e0b', 'Next action', nextActText, { bold: true }),
+        refRow('hash', '#64748b', 'Policy number', c.policy || 'Not captured (NBNR)', { mono: true }),
+        refRow('shield', '#0ea5e9', 'Cover type', c.status === 'nbnr' ? 'Pending verification' : pol.coverType),
+        refRow('calendar', '#0ea5e9', 'Policy period', c.status === 'nbnr' ? 'Pending verification' : pol.period),
+        refRow('checkCircle', '#10b981', 'Premium / 64VB', c.status === 'nbnr' ? 'Pending / No 64VB Confirmation' : pol.premiumStatus),
+        refRow('scale', '#6366f1', 'TPPD limit', pol.tppdLimit),
+        refRow('file', '#64748b', 'Endorsements', pol.endorsements),
+        refRow('shieldCheck', '#2563eb', 'Legal liability / PA', `${pol.legalLiability} · ${pol.paCovers}`),
+        refRow('tag', '#8b5cf6', 'Value band', TP.fmtReserve(c) === 'Not set' ? 'Pending registration' : cls.valueBand),
+        refRow('flag', '#f59e0b', 'Event ref', evt.eventRef)
+      ].join('');
+
+      const rightRows = [
+        refRow('car', '#0ea5e9', 'Insured vehicle', `${c.vehicle || 'Not captured'}${c.model ? ' · ' + c.model : ''}`, { mono: true }),
+        refRow('wrench', '#64748b', 'Chassis / Engine', `${c.chassisNo || 'Not captured'} / ${c.engineNo || 'Not captured'}`, { mono: true }),
+        refRow('calendar', '#0ea5e9', 'Accident date', TP.fmtDate(c.accDate)),
+        refRow('clock', '#10b981', c.regDate ? 'Registration date' : 'Intimation date', TP.fmtDate(c.regDate || c.initDate || c.accDate)),
+        refRow('pin', '#f97316', 'Place & state', `${c.city}, ${c.st}`),
+        refRow('file', '#6366f1', 'Police station / FIR', `${esc(c.ps || 'Not captured')} · <span class="mono">${esc(c.firNo || 'Not captured')}</span>`, { raw: true }),
+        refRow('checkCircle', '#10b981', 'DAR compliance', c.darReview ? c.darReview.reviewStatus : 'Pending'),
+        refRow('user', '#64748b', 'Insured & driver', `${c.insured || 'Not captured'} · Driver: ${c.driver || 'Not captured'} (DL: ${c.driverDl || 'Not captured'})`),
+        refRow('link', '#64748b', 'Driver relationship', c.driverRelationship || 'Not captured'),
+        refRow('users', '#2563eb', 'Victim / Claimant', `${c.claimant}${c.age ? ` (${c.age}y, ${c.gender})` : ''} · ${c.occupation || 'Not captured'}${c.monthlyIncome ? ' · ₹' + TP.num(c.monthlyIncome) + '/m' : ''}`),
+      ].join('');
 
       return `
         <div class="c360-info-panel" id="claim-info-panel" style="display:${infoExpanded ? 'block' : 'none'}">
-          <div class="c360-info-grid">
-            <div class="c360-info-card">
-              <h5>Policy Details</h5>
-              <div class="c360-kv"><span>Policy No.</span><span class="mono">${esc(c.policy || 'Not captured (NBNR)')}</span></div>
-              <div class="c360-kv"><span>Cover Type</span><span>${esc(c.status === 'nbnr' ? 'Pending verification' : pol.coverType)}</span></div>
-              <div class="c360-kv"><span>Policy Period</span><span>${esc(c.status === 'nbnr' ? 'Pending verification' : pol.period)}</span></div>
-              <div class="c360-kv"><span>Premium / 64VB</span><span>${esc(c.status === 'nbnr' ? 'Pending / No 64VB Confirmation' : pol.premiumStatus)}</span></div>
-              <div class="c360-kv"><span>TPPD Limit</span><span>${esc(pol.tppdLimit)}</span></div>
-              <div class="c360-kv"><span>Endorsements</span><span>${esc(pol.endorsements)}</span></div>
-              <div class="c360-kv"><span>Legal Liability / PA</span><span>${esc(pol.legalLiability)} · ${esc(pol.paCovers)}</span></div>
+          <div class="c360-ref-grid">
+            <div class="c360-ref-col">${leftRows}</div>
+            <div class="c360-ref-col">${rightRows}</div>
+          </div>
+
+          <div class="c360-ref-cards">
+            <div class="c360-ref-card">
+              <div class="c360-ref-card-head">
+                <h5>Classification, Injury &amp; Legal Links</h5>
+              </div>
+              <div class="c360-ref-card-body">
+                ${refRow('activity', '#ef4444', c.loss === 'Death' ? 'Legal heirs' : (c.loss === 'TP Property Damage' ? 'TPPD summary' : 'Hospital & injury'), c.loss === 'Death' ? heirsTxt : injuryTxt)}
+                ${refRow('tag', '#6366f1', 'Claim category', `${cls.category} · EC Act 1923: ${cls.ecAct}`)}
+                ${refRow('gavel', '#7c3aed', 'MACT Case / Court', `${c.caseNo || 'Not captured'} · ${c.court || 'Not applicable'}`)}
+                ${refRow('link', '#0ea5e9', 'Linked OD claim', `${evt.odClaim.no} (${evt.odClaim.status})`)}
+                ${refRow('users', '#2563eb', 'Handler / Nodal Officer', `${c.handler || 'Unassigned'} · ${c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan'}`)}
+                ${refRow('headset', '#f59e0b', 'Grievance Linkage (CRM)', comms.grievances && comms.grievances.length ? `${comms.grievances[0].id} · ${comms.grievances[0].status}` : 'No active CRM grievance')}
+              </div>
             </div>
 
-            <div class="c360-info-card">
-              <h5>Vehicle &amp; Accident</h5>
-              <div class="c360-kv"><span>Insured Vehicle</span><span class="mono">${esc(c.vehicle || 'Not captured')}</span></div>
-              <div class="c360-kv"><span>Chassis / Engine</span><span class="mono">${esc(c.chassisNo || 'Not captured')} / ${esc(c.engineNo || 'Not captured')}</span></div>
-              <div class="c360-kv"><span>Accident Date</span><span>${TP.fmtDate(c.accDate)}</span></div>
-              <div class="c360-kv"><span>${c.regDate ? 'Registration Date' : 'Intimation Date'}</span><span>${TP.fmtDate(c.regDate || c.initDate || c.accDate)}</span></div>
-              <div class="c360-kv"><span>Place &amp; State</span><span>${esc(c.city)}, ${esc(c.st)}</span></div>
-              <div class="c360-kv"><span>Police Station / FIR</span><span>${esc(c.ps || 'Not captured')} · <span class="mono">${esc(c.firNo || 'Not captured')}</span></span></div>
-              <div class="c360-kv"><span>DAR Compliance</span><span>${esc(c.darReview ? c.darReview.reviewStatus : 'Pending')}</span></div>
-            </div>
-
-            <div class="c360-info-card">
-              <h5>Insured, Driver &amp; Victim</h5>
-              <div class="c360-kv"><span>Insured Owner</span><span>${esc(c.insured || 'Not captured')}</span></div>
-              <div class="c360-kv"><span>Driver / DL No.</span><span>${esc(c.driver || 'Not captured')} · DL: ${esc(c.driverDl || 'Not captured')}</span></div>
-              <div class="c360-kv"><span>Driver Relationship</span><span>${esc(c.driverRelationship || 'Not captured')}</span></div>
-              <div class="c360-kv"><span>Victim / Claimant</span><span>${esc(c.claimant)}${c.age ? ` (${c.age}y, ${esc(c.gender)})` : ''}</span></div>
-              <div class="c360-kv"><span>Occupation / Income</span><span>${esc(c.occupation || 'Not captured')} · ${c.monthlyIncome ? '₹' + TP.num(c.monthlyIncome) + '/m' : 'Not captured'}</span></div>
-              <div class="c360-kv"><span>${c.loss === 'Death' ? 'Legal Heirs' : (c.loss === 'TP Property Damage' ? 'TPPD Summary' : 'Hospital & Injury')}</span><span>${esc(c.loss === 'Death' ? heirsTxt : injuryTxt)}</span></div>
-              <div class="c360-kv"><span>Handler / Nodal Officer</span><span>${esc(c.handler || 'Unassigned')} / ${esc(c.designatedOfficer ? c.designatedOfficer.name : 'R. Narayanan')}</span></div>
-              <div class="c360-kv"><span>Grievance Linkage (CRM)</span><span>${comms.grievances && comms.grievances.length ? esc(comms.grievances[0].id + ' · ' + comms.grievances[0].status) : 'No active CRM grievance'}</span></div>
-            </div>
-
-            <div class="c360-info-card">
-              <h5>Classification &amp; Links</h5>
-              <div class="c360-kv"><span>Claim Category</span><span>${esc(cls.category)}</span></div>
-              <div class="c360-kv"><span>EC Act 1923 Flag</span><span>${esc(cls.ecAct)}</span></div>
-              <div class="c360-kv"><span>Value Band</span><span>${esc(TP.fmtReserve(c) === 'Not set' ? 'Pending registration' : cls.valueBand)}</span></div>
-              <div class="c360-kv"><span>Event Ref</span><span>${esc(evt.eventRef)}</span></div>
-              <div class="c360-kv"><span>Linked OD Claim</span><span>${esc(evt.odClaim.no)} (${esc(evt.odClaim.status)})</span></div>
-              <div class="c360-kv"><span>MACT Case No. / Court</span><span>${esc(c.caseNo || 'Not captured')} · ${esc(c.court || 'Not applicable')}</span></div>
-            </div>
-
-            <div class="c360-info-card" style="grid-column:span 2">
-              <h5>AI &amp; Claim Summary with Missing Information</h5>
-              <p style="margin:0 0 6px;color:var(--text);line-height:1.45">${esc(ai.summary)}</p>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-                <span style="font-weight:600;color:#b45309">Missing info:</span>
-                ${ai.missing.map(m => `<span class="chip amber" style="font-size:10.5px">${esc(m)}</span>`).join('')}
+            <div class="c360-ref-card">
+              <div class="c360-ref-card-head">
+                <h5>Case Summary &amp; Missing Information</h5>
+              </div>
+              <div class="c360-ref-card-body">
+                <p class="c360-ref-summary">${esc(ai.summary)}</p>
+                <div class="c360-ref-missing">
+                  <span class="c360-ref-missing-lbl">Missing info</span>
+                  <div class="c360-ref-missing-chips">
+                    ${ai.missing.map(m => `<span class="chip amber" style="font-size:11px">${esc(m)}</span>`).join('')}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -855,31 +873,40 @@ Motor TP Claims Department</textarea>
           </div>
         </button>`;
 
+      const isRestrictedRole = p.slug !== 'claims_handler' && p.slug !== 'claims_manager';
+      const hideMoreMenu = isRestrictedRole && !can && p.slug !== 'qc' && p.slug !== 'mis' && p.slug !== 'admin';
+      const allowRoleMore = (key) => {
+        if (!isRestrictedRole) return true;
+        if (p.slug === 'call_centre') return key === 'more-task' || key === 'more-letter';
+        if (p.slug === 'legal_officer' || p.slug === 'advocate') return key === 'more-task' || key === 'more-dismissal' || key === 'more-letter';
+        return false;
+      };
+
       return `
         ${statusBtnsHtml}
         ${approverBtnsHtml}
         ${mgrQuickBtnsHtml}
-        <div class="claim-more-wrap" id="more-actions-wrap">
+        ${hideMoreMenu ? '' : `<div class="claim-more-wrap" id="more-actions-wrap">
           <button type="button" class="btn sm" id="btn-more-actions" aria-haspopup="menu" aria-expanded="false" style="display:inline-flex;align-items:center;gap:4px">
             More actions ${icon('chevronDown', 12)}
           </button>
           <div class="claim-more-menu" id="more-actions-menu" role="menu">
-            ${moreItem('more-task', 'calendar', 'Add task / diary', !isMgrView, 'Read-only for Claims Manager')}
-            ${moreItem('more-letter', 'mail', 'Send letter', !isMgrView, 'Read-only for Claims Manager')}
-            ${moreItem('more-hold', 'clock', 'Hold / Pend', !isMgrView && !isClosedSt, isMgrView ? 'Read-only for Claims Manager' : 'Claim is already closed', '#d97706')}
+            ${moreItem('more-task', 'calendar', 'Add task / diary', !isMgrView && (!isRestrictedRole || allowRoleMore('more-task')), isMgrView ? 'Read-only for Claims Manager' : 'Not permitted for ' + p.name)}
+            ${moreItem('more-letter', 'mail', 'Send letter', !isMgrView && (!isRestrictedRole || allowRoleMore('more-letter')), isMgrView ? 'Read-only for Claims Manager' : 'Not permitted for ' + p.name)}
+            ${moreItem('more-hold', 'clock', 'Hold / Pend', !isMgrView && !isRestrictedRole && !isClosedSt, isMgrView ? 'Read-only for Claims Manager' : (isRestrictedRole ? 'Owned by Claims Handler' : 'Claim is already closed'), '#d97706')}
             ${moreItem('more-release-hold', 'check', 'Release hold', isMgrView && c.onHold, isMgrView ? 'Claim is not on hold' : 'Manager hold release only', '#059669')}
-            ${moreItem('more-reassign', 'refresh', isMgrView ? 'Reassign with reason' : 'Request reassignment', !isClosedSt, 'Claim is already closed')}
+            ${moreItem('more-reassign', 'refresh', isMgrView ? 'Reassign with reason' : 'Request reassignment', !isRestrictedRole && !isClosedSt, isRestrictedRole ? 'Owned by Claims Handler / Manager' : 'Claim is already closed')}
             ${moreItem('more-tag-event', 'flag', 'Tag event', isMgrView && !isClosedSt, isMgrView ? 'Claim is already closed' : 'Manager event tagging only', '#8b5cf6')}
             <div class="claim-more-divider"></div>
-            ${moreItem('more-withdraw', 'x', 'Withdraw intimation', !isMgrView && isIntOrNbnr, isMgrView ? 'Read-only for Claims Manager' : 'Available only for Intimated and NBNR', '#ef4444')}
-            ${moreItem('more-denial', 'alert', 'Raise denial', !isMgrView && canDenial, isMgrView ? 'Owned by Claims Handler / Approver' : (!can ? 'Owned by ' + ownerName : 'Unavailable in current status'), '#ef4444')}
-            ${moreItem('more-fraud', 'shield', 'Refer to Investigation Unit (fraud)', !isMgrView && !isClosedSt, isMgrView ? 'Read-only for Claims Manager' : 'Claim is already closed', '#ef4444')}
-            ${moreItem('more-dismissal', 'file', 'Record withdrawal or dismissal', !isMgrView && isLitig, isMgrView ? 'Read-only for Claims Manager' : 'Available only for litigation statuses')}
+            ${moreItem('more-withdraw', 'x', 'Withdraw intimation', !isMgrView && (!isRestrictedRole || p.slug === 'intimation_user') && isIntOrNbnr, isMgrView ? 'Read-only for Claims Manager' : 'Available only for Intimated and NBNR', '#ef4444')}
+            ${moreItem('more-denial', 'alert', 'Raise denial', !isMgrView && !isRestrictedRole && canDenial, isMgrView ? 'Owned by Claims Handler / Approver' : (!can ? 'Owned by ' + ownerName : 'Unavailable in current status'), '#ef4444')}
+            ${moreItem('more-fraud', 'shield', 'Refer to Investigation Unit (fraud)', !isMgrView && (!isRestrictedRole || p.slug === 'investigation_unit') && !isClosedSt, isMgrView ? 'Read-only for Claims Manager' : 'Owned by Handler / SIU', '#ef4444')}
+            ${moreItem('more-dismissal', 'file', 'Record withdrawal or dismissal', !isMgrView && (!isRestrictedRole || p.slug === 'legal_officer') && isLitig, isMgrView ? 'Read-only for Claims Manager' : 'Available only for litigation statuses')}
             <div class="claim-more-divider"></div>
-            ${moreItem('more-close', 'checkCircle', 'Close claim', !isMgrView && canCloseH, isMgrView ? 'Read-only for Claims Manager' : (isClosedSt ? 'Claim is already closed' : !can ? 'Owned by ' + ownerName : 'Blocked: ' + chkH.blockers[0]), '#10b981')}
-            ${moreItem('more-reopen', 'undo', 'Reopen claim', !isMgrView && isClosedSt, isMgrView ? 'Approval owned by Claims Approver' : 'Available only for Closed claims', '#8b5cf6')}
+            ${moreItem('more-close', 'checkCircle', 'Close claim', !isMgrView && !isRestrictedRole && canCloseH, isMgrView ? 'Read-only for Claims Manager' : (isRestrictedRole ? 'Owned by Claims Handler' : (isClosedSt ? 'Claim is already closed' : !can ? 'Owned by ' + ownerName : 'Blocked: ' + chkH.blockers[0])), '#10b981')}
+            ${moreItem('more-reopen', 'undo', 'Reopen claim', !isMgrView && !isRestrictedRole && isClosedSt, isMgrView ? 'Approval owned by Claims Approver' : 'Available only for Closed claims', '#8b5cf6')}
           </div>
-        </div>
+        </div>`}
       `;
     };
 
@@ -1111,9 +1138,7 @@ Motor TP Claims Department</textarea>
         cls: 'csb-status-col',
         label: 'Stage & Status',
         raw: true,
-        value: `${TP.statusChip(c.status)} <span class="chip" style="--c:#2563eb">${esc(STEPS_5[activeStepIdx].title)}</span>`,
-        rawSub: true,
-        sub: `${sla.state !== 'na' ? TP.slaChip(c, p.slug) : ''}`
+        value: `${TP.statusChip(c.status)} <span class="chip" style="--c:#2563eb">${esc(STEPS_5[activeStepIdx].title)}</span>`
       }
     ])}
 
@@ -1135,6 +1160,7 @@ Motor TP Claims Department</textarea>
                   ${finInfo && finInfo.outOfTolerance ? '<span class="chip amber">Reserve Outside Tolerance</span>' : ''}
                 `;
       })() : ''}
+              ${p.slug !== 'claims_handler' && p.slug !== 'claims_manager' && TP.roleClaimPolicy && TP.roleClaimPolicy(p.slug).note ? `<span class="chip" style="--c:#2563eb" title="${esc(TP.roleClaimPolicy(p.slug).note)}">${esc(p.name)} Scope</span>` : ''}
             </div>
             <div class="c360-ctrl-right" id="acts">
               ${renderPrimaryActions()}
@@ -1149,10 +1175,19 @@ Motor TP Claims Department</textarea>
             <!-- 4-Tab Bar + Right-Side SLA / Upload / Documents / Activity (Section D) -->
             <div class="c360-tabbar" id="c360-tabbar">
               <div class="ctabs" id="ctabs">
-                <button type="button" class="ctab ${tab === 'step' ? 'on' : ''}" data-t="step" id="ctab-step-btn">${esc(STEPS_5[viewingStepIdx].title)}</button>
-                <button type="button" class="ctab ${tab === 'documents' ? 'on' : ''}" data-t="documents">Documents</button>
-                <button type="button" class="ctab ${tab === 'financial' ? 'on' : ''}" data-t="financial">Reserve &amp; payments</button>
-                <button type="button" class="ctab ${tab === 'communication' ? 'on' : ''}" data-t="communication">Communication</button>
+                ${(() => {
+                  const allowedTabs = (p.slug === 'claims_handler' || p.slug === 'claims_manager' || !TP.roleClaimPolicy)
+                    ? ['step', 'documents', 'financial', 'communication']
+                    : TP.roleClaimPolicy(p.slug).tabs;
+                  const tabDefs = [
+                    { id: 'step', label: STEPS_5[viewingStepIdx].title, extra: 'id="ctab-step-btn"' },
+                    { id: 'documents', label: 'Documents', extra: '' },
+                    { id: 'financial', label: 'Reserve &amp; payments', extra: '' },
+                    { id: 'communication', label: 'Communication', extra: '' }
+                  ].filter(td => allowedTabs.includes(td.id));
+                  if (!allowedTabs.includes(tab)) tab = allowedTabs[0] || 'step';
+                  return tabDefs.map(td => `<button type="button" class="ctab ${tab === td.id ? 'on' : ''}" data-t="${td.id}" ${td.extra}>${td.id === 'step' ? esc(td.label) : td.label}</button>`).join('');
+                })()}
               </div>
               <div class="c360-tabbar-tools">
                 ${sla.state !== 'na' ? `<span class="chip ${sla.state === 'breached' ? 'red' : sla.state === 'today' ? 'amber' : 'sky'}" id="tabbar-sla-timer">${icon('clock', 11)} ${esc(sla.label)}</span>` : ''}

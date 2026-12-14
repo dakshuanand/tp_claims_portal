@@ -20,8 +20,8 @@
     },
     {
       slug: 'call_centre', name: 'Call Centre', group: 'Intake', icon: 'headset', tone: 'sky', presence: 'busy', cat: ['Call Centre'],
-      user: { name: 'Divya Nair', title: 'Call Centre Executive' }, blurb: 'First contact for insured & claimants – logs intimations (even without a policy number) and shares claim status.',
-      statuses: ['intimated'], filter: c => c.n % 2 === 0, canCreate: true, widget: 'priority', avgTat: .6,
+      user: { name: 'Divya Nair', title: 'Call Centre Executive' }, blurb: 'First contact for insured & claimants – logs intimations (even without a policy number), CRM grievances and shares claim status.',
+      statuses: ['intimated', 'nbnr', 'policy_validation', 'registered'], filter: c => c.n % 2 === 0, canCreate: true, widget: 'priority', avgTat: .6,
       kpis: [K('Open Intimations', 'inbox', 'sky', 'total', 6), K('Calls Handled Today', 'phone', 'blue', 'num:64', 11), K('Intimations w/o Policy No.', 'search', 'amber', 'num:9', -2), K('Due Today', 'calendar', 'purple', 'today', -3), K('Callbacks Pending', 'clock', 'orange', 'num:14', 4), K('CSAT', 'star', 'green', 'pct:92.6', 2)]
     },
     {
@@ -73,16 +73,28 @@
       kpis: [K('Recovery Cases', 'refresh', 'orange', 'total', 3), K('Due Today', 'calendar', 'purple', 'today', 0), K('Overdue', 'alert', 'red', 'overdue', -2), K('Recoverable Value', 'wallet', 'blue', 'reserve', 5), K('Written-off (YTD)', 'tag', 'gray', 'num:3', 0), K('Recovery Rate', 'checkCircle', 'green', 'pct:61.4', 4)]
     },
     {
-      slug: 'investigation', name: 'Investigation Officer', group: 'Assessment', icon: 'searchCheck', tone: 'teal', presence: 'busy', cat: ['Investigation Officer / Investigator', 'Investigation Unit'],
-      user: { name: 'Vignesh Raj', title: 'Investigation Unit' }, blurb: 'Field verification, evidence collection, fraud flags and report submission to the claims team.',
-      statuses: ['under_investigation'], widget: 'priority', avgTat: 4.8,
+      slug: 'investigation_unit', name: 'Investigation Unit', group: 'Assessment', icon: 'shield', tone: 'red', presence: 'online', cat: ['Investigation Unit'],
+      user: { name: 'Karthikeyan N', title: 'SIU / Investigation Unit Lead' }, blurb: 'Manages investigation referrals, fraud watchlist, investigator assignment, TAT tracking and legal feedback.',
+      statuses: ['under_investigation', 'registered', 'pending_approval'], widget: 'priority', avgTat: 3.9,
+      kpis: [K('Unit Referrals', 'searchCheck', 'teal', 'total', 6), K('Watchlist / Fraud Flags', 'flag', 'red', 'num:12', 3), K('Due Today', 'calendar', 'purple', 'today', -2), K('Overdue TAT', 'alert', 'orange', 'overdue', -1)]
+    },
+    {
+      slug: 'investigation', name: 'Investigation Officer / Investigator', group: 'Assessment', icon: 'searchCheck', tone: 'teal', presence: 'busy', cat: ['Investigation Officer / Investigator'],
+      user: { name: 'Vignesh Raj', title: 'Field Investigator' }, blurb: 'Executes field verification of vehicle, DL, owner-driver relationship, injury records and income/dependency.',
+      statuses: ['under_investigation', 'registered', 'liability_assessment'], widget: 'priority', avgTat: 4.8,
       kpis: [K('Active Investigations', 'searchCheck', 'teal', 'total', 6), K('Reports Due Today', 'calendar', 'purple', 'today', -3), K('Overdue Reports', 'alert', 'red', 'overdue', -2), K('Fraud Flags', 'flag', 'orange', 'num:8', 3), K('Re-investigation Requests', 'refresh', 'amber', 'num:5', 1), K('Report TAT Met', 'checkCircle', 'green', 'pct:92.4', 2)]
     },
     {
-      slug: 'surveyor', name: 'Surveyor / Loss Assessor', group: 'Assessment', icon: 'wrench', tone: 'pink', presence: 'online', cat: ['Surveyor / Loss Assessor', 'External Expert / Assessor', 'Garage / Repairer'],
-      user: { name: 'Gopal Naidu', title: 'IRDAI Licensed Surveyor' }, blurb: 'Assesses third-party property damage – inspections, estimates, photographs and survey reports.',
-      statuses: ['under_investigation', 'quantum_assessment', 'registered'], filter: c => c.type === 'Property Damage', widget: 'inspections', avgTat: 2.6,
+      slug: 'surveyor', name: 'Surveyor / Loss Assessor', group: 'Assessment', icon: 'wrench', tone: 'pink', presence: 'online', cat: ['Surveyor / Loss Assessor'],
+      user: { name: 'Gopal Naidu', title: 'IRDAI Licensed Surveyor' }, blurb: 'Assesses third-party property damage – inspections, repair estimates, invoices, depreciation and survey reports.',
+      statuses: ['under_investigation', 'quantum_assessment', 'registered'], filter: c => c.loss === 'TP Property Damage', widget: 'inspections', avgTat: 2.6,
       kpis: [K('Assigned Inspections', 'wrench', 'pink', 'total', 4), K('Due Today', 'calendar', 'purple', 'today', 0), K('Overdue', 'alert', 'red', 'overdue', -1), K('Reports Submitted (MTD)', 'file', 'green', 'num:31', 8), K('Assessed Value', 'wallet', 'blue', 'reserve', 3), K('Avg Survey TAT', 'clock', 'amber', 'text:2.6 d', -4)]
+    },
+    {
+      slug: 'external_assessor', name: 'External Expert / Assessor', group: 'Assessment', icon: 'activity', tone: 'orange', presence: 'online', cat: ['External Expert / Assessor'],
+      user: { name: 'Dr. Anandhi Suresh', title: 'External Medical / Technical Assessor' }, blurb: 'Independent medical board & technical evaluation for permanent disability, medical expenses and TPPD damage.',
+      statuses: ['under_investigation', 'quantum_assessment'], filter: c => c.loss === 'Grievous Injury' || c.loss === 'TP Property Damage', widget: 'inspections', avgTat: 4.1,
+      kpis: [K('Expert Referrals', 'activity', 'orange', 'total', 3), K('Medical / Disability', 'shieldCheck', 'purple', 'num:14', 2), K('Due Today', 'calendar', 'amber', 'today', 0), K('Completed Opinions', 'checkCircle', 'green', 'num:28', 5)]
     },
     {
       slug: 'qc', name: 'QC Reviewer', group: 'Governance', icon: 'clipboardCheck', tone: 'teal', presence: 'online', cat: ['QC Reviewer'],

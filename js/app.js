@@ -110,6 +110,11 @@
         railHtml: page && page.railHtml ? page.railHtml : ''
       };
     }
+    else if (TP.pages.roleSubpage && (page = TP.pages.roleSubpage(p, sub, q))) {
+      view = page.view || sub;
+      title = page.title || p.name;
+      opts = { sub: page.subTitle || p.blurb };
+    }
     else { location.hash = '#/p/' + p.slug; return; }
 
     if (view !== 'claim') {

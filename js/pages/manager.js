@@ -294,16 +294,50 @@
             </table>
           </div>
         </section>
+
+        <!-- Expandable Show Insights Analytics Section -->
+        <section class="cc-card">
+          <div class="cc-card-head">
+            <h3 class="cc-card-title">${icon('chart', 15)} Portfolio Analytics &amp; Insights</h3>
+            <button type="button" class="btn sm" id="mgr-toggle-insights">${icon('chart', 13)} Show Insights</button>
+          </div>
+          <div id="mgr-insights-panel" style="display:none;padding-top:6px">
+            <div class="rp-ins-grid">
+              <div>
+                <b>Portfolio Claims by Stage</b>
+                ${TP.charts.pieLegend(TP.STAGES.map(s => ({ label: s.key, value: allClaims.filter(c => c.stage === s.key).length, color: s.color })), true)}
+              </div>
+              <div>
+                <b>Loss Exposure Split</b>
+                ${TP.charts.pieLegend(['Death', 'Grievous Injury', 'Simple Injury', 'TP Property Damage'].map((l, idx) => ({ label: l, value: allClaims.filter(c => c.loss === l).length, color: ['#ef4444', '#f59e0b', '#0ea5e9', '#8b5cf6'][idx] })), true)}
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     `;
-    return { html, after: () => {} };
+    return {
+      html,
+      after: (root) => {
+        if (!root) return;
+        const btn = root.querySelector('#mgr-toggle-insights');
+        const pnl = root.querySelector('#mgr-insights-panel');
+        if (btn && pnl) {
+          btn.onclick = () => {
+            const open = pnl.style.display === 'none';
+            pnl.style.display = open ? 'block' : 'none';
+            btn.innerHTML = `${icon('chart', 13)} ${open ? 'Hide Insights' : 'Show Insights'}`;
+          };
+        }
+      }
+    };
   };
 
   /* ------------------------------------------------------------
      PAGE 3: ALLOCATION & ROUTING
      ------------------------------------------------------------ */
   TP.pages.allocation = (p, q) => {
-    const state = { tab: (q && q.tab) || 'unassigned', sel: new Set() };
+    const state = { tab: (q && q.tab) || 'unassigned', sel: new Set(), page: 1 };
 
     const openManualAssignModal = (claimsToAssign, titleLabel, forceHighValue) => {
       const list = Array.isArray(claimsToAssign) ? claimsToAssign : [claimsToAssign];
@@ -420,44 +454,48 @@
               <button type="button" class="btn sm" id="mgr-bulk-tag-evt">${icon('flag', 13)} Tag Event</button>
             </div>
           </div>
-          <div class="cc-table-wrap">
-            <table class="cc-table">
-              <thead><tr><th><input type="checkbox" id="mgr-alloc-all"></th><th>Claim</th><th>Loss Type</th><th>Court</th><th>Value Band</th><th>Flags</th><th>Suggested Handler</th><th>Actions</th></tr></thead>
+          <div class="rp-table-card" style="box-shadow:none">
+          <div class="rp-table-scroll rp-table-scroll--split">
+            <table class="rp-table rp-table--sticky-act">
+              <thead><tr><th style="width:34px;text-align:center"><input type="checkbox" id="mgr-alloc-all"></th><th class="rp-col-claim">Claim</th><th>Loss Type</th><th>Court</th><th class="rp-col-sla">Value Band</th><th class="rp-col-sla">Flags</th><th>Suggested Handler</th><th class="rp-col-act">Actions</th></tr></thead>
               <tbody>
-                ${unassigned.map(c => {
+                ${unassigned.slice((state.page - 1) * 12, state.page * 12).map(c => {
                   const sug = suggestAllocation(c);
                   const fin = TP.claimFinancials(c);
                   const vBand = Number(c.reserve) >= 25 ? 'High (>₹25L)' : Number(c.reserve) >= 5 ? 'Mid (₹5–25L)' : 'Standard (≤₹5L)';
                   return `
                     <tr>
-                      <td><input type="checkbox" class="mgr-alloc-cb" value="${esc(c.slug)}"></td>
-                      <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(c.claimant)}</div></td>
+                      <td style="text-align:center"><input type="checkbox" class="mgr-alloc-cb" value="${esc(c.slug)}"></td>
+                      <td class="rp-col-claim"><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(c.claimant)}</div></td>
                       <td>${esc(c.loss)}</td>
                       <td>${esc(c.court || c.city)}</td>
-                      <td><span class="cc-pill cc-pill-slate">${esc(vBand)}</span></td>
-                      <td>
+                      <td class="rp-col-sla"><span class="cc-pill cc-pill-slate">${esc(vBand)}</span></td>
+                      <td class="rp-col-sla">
                         ${c.loss === 'Death' ? '<span class="cc-pill cc-pill-red">Fatal</span> ' : ''}
                         ${fin.majorLoss ? '<span class="cc-pill cc-pill-amber">High-value</span> ' : ''}
                         ${c.eventTag ? `<span class="cc-pill cc-pill-blue">${esc(c.eventTag)}</span>` : ''}
                       </td>
                       <td><b>${esc(sug.handler)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(sug.reason)}</div></td>
-                      <td style="white-space:nowrap">
+                      <td class="rp-col-act"><div class="rp-act-group">
                         <button type="button" class="btn sm" data-mgr-assign="${esc(c.slug)}">Assign</button>
                         ${(c.loss === 'Death' || fin.majorLoss) ? `<button type="button" class="btn sm" data-mgr-route-hv="${esc(c.slug)}" style="color:#dc2626">Route Senior</button>` : ''}
                         <button type="button" class="btn sm" data-mgr-tag="${esc(c.slug)}">Event</button>
-                      </td>
+                      </div></td>
                     </tr>`;
                 }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">All claims are currently assigned.</td></tr>'}
               </tbody>
             </table>
+          </div>
+          ${TP.roleUI ? TP.roleUI.pagerHtml('mgr-al-un', unassigned.length, state.page, 12, 'unassigned claims') : ''}
           </div>`;
       } else if (state.tab === 'requests') {
         mainHtml = `
-          <div class="cc-table-wrap">
-            <table class="cc-table">
+          <div class="rp-table-card" style="box-shadow:none">
+          <div class="rp-table-scroll rp-table-scroll--split">
+            <table class="rp-table rp-table--sticky-act">
               <thead><tr><th>Claim</th><th>Claimant</th><th>Requested By</th><th>Reason</th><th>Requested Date</th><th>Action</th></tr></thead>
               <tbody>
-                ${reassignReqs.map(c => `
+                ${reassignReqs.slice((state.page - 1) * 12, state.page * 12).map(c => `
                   <tr>
                     <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
                     <td>${esc(c.claimant)} · <span style="color:var(--muted)">${esc(c.loss)}</span></td>
@@ -469,25 +507,30 @@
                 `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">No pending reassignment requests.</td></tr>'}
               </tbody>
             </table>
+          </div>
+          ${TP.roleUI ? TP.roleUI.pagerHtml('mgr-al-rq', reassignReqs.length, state.page, 12, 'requests') : ''}
           </div>`;
       } else if (state.tab === 'escalations') {
         mainHtml = `
-          <div class="cc-table-wrap">
-            <table class="cc-table">
-              <thead><tr><th>Claim</th><th>Current Handler</th><th>SLA</th><th>Escalation Trigger</th><th>Step Reached</th><th>Action</th></tr></thead>
+          <div class="rp-table-card" style="box-shadow:none">
+          <div class="rp-table-scroll rp-table-scroll--split">
+            <table class="rp-table rp-table--sticky-act">
+              <thead><tr><th class="rp-col-claim">Claim</th><th>Current Handler</th><th class="rp-col-sla">SLA</th><th>Escalation Trigger</th><th class="rp-col-sla">Step Reached</th><th class="rp-col-act">Action</th></tr></thead>
               <tbody>
-                ${escalations.slice(0, 20).map(c => `
+                ${escalations.slice((state.page - 1) * 12, state.page * 12).map(c => `
                   <tr>
-                    <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
+                    <td class="rp-col-claim"><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
                     <td>${esc(c.handler || 'Unassigned')}</td>
-                    <td>${TP.slaChip(c, p.slug)}</td>
+                    <td class="rp-col-sla">${TP.slaChip(c, p.slug)}</td>
                     <td>${esc((c.escalation && c.escalation.reason) || 'SLA Breach')}</td>
-                    <td><span class="cc-pill cc-pill-red">${esc((c.escalation && c.escalation.step) || 'Level 2 – Claims Manager')}</span></td>
-                    <td><button type="button" class="btn sm primary" data-mgr-assign="${esc(c.slug)}">Reassign</button></td>
+                    <td class="rp-col-sla"><span class="cc-pill cc-pill-red">${esc((c.escalation && c.escalation.step) || 'Level 2 – Claims Manager')}</span></td>
+                    <td class="rp-col-act"><div class="rp-act-group"><button type="button" class="btn sm primary" data-mgr-assign="${esc(c.slug)}">Reassign</button></div></td>
                   </tr>
                 `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">No escalated claims.</td></tr>'}
               </tbody>
             </table>
+          </div>
+          ${TP.roleUI ? TP.roleUI.pagerHtml('mgr-al-es', escalations.length, state.page, 12, 'escalations') : ''}
           </div>`;
       } else if (state.tab === 'rules') {
         mainHtml = `
@@ -578,8 +621,9 @@
         if (!root) return;
         const bind = () => {
           root.querySelectorAll('[data-mgr-tab]').forEach(btn => {
-            btn.onclick = () => { state.tab = btn.dataset.mgrTab; root.innerHTML = renderPage(); bind(); };
+            btn.onclick = () => { state.tab = btn.dataset.mgrTab; state.page = 1; root.innerHTML = renderPage(); bind(); };
           });
+          if (TP.roleUI) TP.roleUI.bindPagers(root, (_, np) => { state.page = np; root.innerHTML = renderPage(); bind(); });
           root.querySelectorAll('[data-mgr-assign]').forEach(btn => {
             btn.onclick = () => { const c = TP.byId[btn.dataset.mgrAssign]; if (c) openManualAssignModal(c, 'Manual Claim Assignment', false); };
           });
@@ -626,7 +670,7 @@
      PAGE 4: APPROVALS (PENDENCY, VIEW ONLY)
      ------------------------------------------------------------ */
   TP.pages.approvals = (p, q) => {
-    const state = { type: (q && q.type) || 'All' };
+    const state = { type: (q && q.type) || 'All', page: 1 };
     const allClaims = TP.scopeOf(p);
     const items = allClaims.map(c => TP.approvalPendencyOf(c)).filter(Boolean);
     const types = ['All', 'Liability Decision', 'Offer / Proposal', 'Compromise', 'Committee', 'Reopen'];
@@ -658,35 +702,36 @@
           </div>
 
           <!-- Pending Approvals by Type -->
-          <section class="cc-card">
-            <div class="cc-card-head">
-              <h3 class="cc-card-title">${icon('shieldCheck', 15)} Pending Approvals by Type (${num(rows.length)})</h3>
+          <section class="rp-table-card">
+            <div class="rp-card-head">
+              <h3>${icon('shieldCheck', 15)} Pending Approvals by Type (${num(rows.length)})</h3>
               <div class="tabs" style="margin:0">
                 ${types.map(t => `<button type="button" class="tab ${state.type === t ? 'active' : ''}" data-app-type="${esc(t)}">${esc(t)}</button>`).join('')}
               </div>
             </div>
-            <div class="cc-table-wrap">
-              <table class="cc-table">
-                <thead><tr><th>Claim</th><th>Type</th><th>Amount</th><th>Level</th><th>Approver Role</th><th>Age</th><th>Breached</th><th>Actions</th></tr></thead>
+            <div class="rp-table-scroll">
+              <table class="rp-table rp-table--sticky-act">
+                <thead><tr><th class="rp-col-claim">Claim</th><th class="rp-col-sla">Type</th><th class="rp-col-num">Amount</th><th class="rp-col-sla">Level</th><th>Approver Role</th><th class="rp-col-num">Age</th><th class="rp-col-sla">Breached</th><th class="rp-col-act">Actions</th></tr></thead>
                 <tbody>
-                  ${rows.slice(0, 30).map(a => `
+                  ${rows.slice((state.page - 1) * 12, state.page * 12).map(a => `
                     <tr>
-                      <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(a.claim.slug)}">${esc(a.claim.id)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(a.claim.claimant)}</div></td>
-                      <td><span class="cc-pill cc-pill-blue">${esc(a.type)}</span></td>
-                      <td class="mono">₹${a.amount.toFixed(1)}L</td>
-                      <td>${esc(a.level)}</td>
+                      <td class="rp-col-claim"><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(a.claim.slug)}">${esc(a.claim.id)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(a.claim.claimant)}</div></td>
+                      <td class="rp-col-sla"><span class="cc-pill cc-pill-blue">${esc(a.type)}</span></td>
+                      <td class="mono rp-col-num">₹${a.amount.toFixed(1)}L</td>
+                      <td class="rp-col-sla">${esc(a.level)}</td>
                       <td>${esc(a.approverRole)}</td>
-                      <td class="mono">${a.age}d</td>
-                      <td>${a.breached ? '<span class="cc-pill cc-pill-red">Yes (Breached)</span>' : '<span class="cc-pill cc-pill-green">No</span>'}</td>
-                      <td style="white-space:nowrap">
+                      <td class="mono rp-col-num">${a.age}d</td>
+                      <td class="rp-col-sla">${a.breached ? '<span class="cc-pill cc-pill-red">Yes (Breached)</span>' : '<span class="cc-pill cc-pill-green">No</span>'}</td>
+                      <td class="rp-col-act"><div class="rp-act-group">
                         <button type="button" class="btn sm" data-remind-app="${esc(a.claim.slug)}">${icon('bell', 12)} Remind Approver</button>
                         <a class="btn sm" href="#/p/${p.slug}/claim/${esc(a.claim.slug)}">Open Claim</a>
-                      </td>
+                      </div></td>
                     </tr>
                   `).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">No pending approvals in this category.</td></tr>'}
                 </tbody>
               </table>
             </div>
+            ${TP.roleUI ? TP.roleUI.pagerHtml('mgr-app', rows.length, state.page, 12, 'pending approvals') : ''}
           </section>
 
           <!-- Authority Matrix (Read Only) -->
@@ -724,8 +769,9 @@
         if (!root) return;
         const bind = () => {
           root.querySelectorAll('[data-app-type]').forEach(b => {
-            b.onclick = () => { state.type = b.dataset.appType; root.innerHTML = renderPage(); bind(); };
+            b.onclick = () => { state.type = b.dataset.appType; state.page = 1; root.innerHTML = renderPage(); bind(); };
           });
+          if (TP.roleUI) TP.roleUI.bindPagers(root, (_, np) => { state.page = np; root.innerHTML = renderPage(); bind(); });
           root.querySelectorAll('[data-remind-app]').forEach(b => {
             b.onclick = () => {
               const c = TP.byId[b.dataset.remindApp];
@@ -751,8 +797,9 @@
       .slice()
       .sort((a, b) => TP.sla(a, p.slug).d - TP.sla(b, p.slug).d);
     const clockStopped = allClaims.filter(c => c.clockStopped);
+    let page = 1;
 
-    const html = `
+    const renderHtml = () => `
       <div class="cc-root">
         <section class="cc-card">
           <div class="cc-card-head">
@@ -782,34 +829,35 @@
           </div>
         </section>
 
-        <section class="cc-card">
-          <div class="cc-card-head">
-            <h3 class="cc-card-title">${icon('alert', 15)} Breached &amp; At-Risk Claims (${num(breachedAndRisk.length)})</h3>
+        <section class="rp-table-card">
+          <div class="rp-card-head">
+            <h3>${icon('alert', 15)} Breached &amp; At-Risk Claims (${num(breachedAndRisk.length)})</h3>
           </div>
-          <div class="cc-table-wrap">
-            <table class="cc-table">
-              <thead><tr><th>Claim</th><th>Claimant &amp; Loss</th><th>Stage</th><th>Handler</th><th>SLA Status</th><th>Auto-Escalation Step</th><th>Actions</th></tr></thead>
+          <div class="rp-table-scroll">
+            <table class="rp-table rp-table--sticky-act">
+              <thead><tr><th class="rp-col-claim">Claim</th><th>Claimant &amp; Loss</th><th>Stage</th><th>Handler</th><th class="rp-col-sla">SLA Status</th><th class="rp-col-sla">Auto-Escalation Step</th><th class="rp-col-act">Actions</th></tr></thead>
               <tbody>
-                ${breachedAndRisk.slice(0, 25).map(c => {
+                ${breachedAndRisk.slice((page - 1) * 12, page * 12).map(c => {
                   const s = TP.sla(c, p.slug);
                   const step = (c.escalation && c.escalation.step) || (s.d < -3 ? 'Level 3 – Zonal Head' : s.d < 0 ? 'Level 2 – Claims Manager' : 'Level 1 – Team Lead');
                   return `
                     <tr>
-                      <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
+                      <td class="rp-col-claim"><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
                       <td>${esc(c.claimant)} · <span style="color:var(--muted)">${esc(c.loss)}</span></td>
                       <td>${esc(c.stage)}</td>
                       <td>${esc(c.handler || 'Unassigned')}</td>
-                      <td>${TP.slaChip(c, p.slug)}</td>
-                      <td><span class="cc-pill ${s.state === 'breached' ? 'cc-pill-red' : 'cc-pill-amber'}">${esc(step)}</span></td>
-                      <td style="white-space:nowrap">
+                      <td class="rp-col-sla">${TP.slaChip(c, p.slug)}</td>
+                      <td class="rp-col-sla"><span class="cc-pill ${s.state === 'breached' ? 'cc-pill-red' : 'cc-pill-amber'}">${esc(step)}</span></td>
+                      <td class="rp-col-act"><div class="rp-act-group">
                         <a class="btn sm" href="#/p/${p.slug}/claim/${esc(c.slug)}">Open Claim</a>
                         <a class="btn sm" href="#/p/${p.slug}/allocation?tab=escalations">Reassign</a>
-                      </td>
+                      </div></td>
                     </tr>`;
                 }).join('')}
               </tbody>
             </table>
           </div>
+          ${TP.roleUI ? TP.roleUI.pagerHtml('mgr-sla', breachedAndRisk.length, page, 12, 'breached / at-risk claims') : ''}
         </section>
 
         <section class="cc-card">
@@ -836,7 +884,14 @@
           </div>
         </section>
       </div>`;
-    return { html, after: () => {} };
+    return {
+      html: renderHtml(),
+      after(root) {
+        if (!root || !TP.roleUI) return;
+        const bind = () => TP.roleUI.bindPagers(root, (_, np) => { page = np; root.innerHTML = renderHtml(); bind(); });
+        bind();
+      }
+    };
   };
 
   /* ------------------------------------------------------------
@@ -948,30 +1003,30 @@
           </div>
 
           ${state.tab !== 'requests' ? `
-            <section class="cc-card">
-              <div class="cc-table-wrap">
-                <table class="cc-table">
-                  <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Courts / Jurisdiction</th><th>Panel Status</th><th>Active Cases</th><th>Outcome Score</th><th>Avg Cost</th><th>TAT</th><th>Rating (Adjust)</th><th>Action</th></tr></thead>
+            <section class="rp-table-card">
+              <div class="rp-table-scroll">
+                <table class="rp-table rp-table--sticky-act">
+                  <thead><tr><th class="rp-col-claim">Code</th><th>Name</th><th>Type</th><th>Courts / Jurisdiction</th><th class="rp-col-sla">Panel Status</th><th class="rp-col-num">Active Cases</th><th class="rp-col-num">Outcome Score</th><th class="rp-col-num">Avg Cost</th><th class="rp-col-num">TAT</th><th class="rp-col-sla">Rating (Adjust)</th><th class="rp-col-act">Action</th></tr></thead>
                   <tbody>
                     ${sortedList.map(prv => `
                       <tr>
-                        <td class="mono"><b>${esc(prv.code)}</b></td>
+                        <td class="mono rp-col-claim"><b>${esc(prv.code)}</b></td>
                         <td><b>${esc(prv.name)}</b></td>
                         <td>${esc(prv.type)}</td>
                         <td>${esc(prv.jurisdiction)}</td>
-                        <td><span class="cc-pill ${prv.panelStatus === 'Active' ? 'cc-pill-green' : 'cc-pill-red'}">${esc(prv.panelStatus)}</span></td>
-                        <td class="mono">${num(activeCasesFor(prv))}</td>
-                        <td class="mono">${prv.outcomeScore}%</td>
-                        <td class="mono">₹${prv.avgCost.toFixed(2)}L</td>
-                        <td class="mono">${prv.avgTat}d</td>
-                        <td>
+                        <td class="rp-col-sla"><span class="cc-pill ${prv.panelStatus === 'Active' ? 'cc-pill-green' : 'cc-pill-red'}">${esc(prv.panelStatus)}</span></td>
+                        <td class="mono rp-col-num">${num(activeCasesFor(prv))}</td>
+                        <td class="mono rp-col-num">${prv.outcomeScore}%</td>
+                        <td class="mono rp-col-num">₹${prv.avgCost.toFixed(2)}L</td>
+                        <td class="mono rp-col-num">${prv.avgTat}d</td>
+                        <td class="rp-col-sla">
                           <select class="select sm" data-prv-rate="${esc(prv.code)}" aria-label="Adjust rating for ${esc(prv.name)}">
                             ${[5.0, 4.9, 4.8, 4.7, 4.6, 4.5, 4.4, 4.3, 4.2, 4.0, 3.5, 3.0].map(val => `<option value="${val}" ${Number(prv.rating) === val ? 'selected' : ''}>★ ${val.toFixed(1)}</option>`).join('')}
                           </select>
                         </td>
-                        <td>
+                        <td class="rp-col-act"><div class="rp-act-group">
                           <button type="button" class="btn sm" data-prv-deact="${esc(prv.code)}" style="color:#dc2626">Request Deactivation</button>
-                        </td>
+                        </div></td>
                       </tr>
                     `).join('')}
                   </tbody>

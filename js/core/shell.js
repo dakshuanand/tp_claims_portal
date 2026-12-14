@@ -45,26 +45,23 @@
     const currPresence = PRESENCE_STATUSES.find(s => s.id === savedPresence) || PRESENCE_STATUSES[0];
 
     const TP_PROFILE_ROLES = [
+      { id: 'claims_handler', label: 'Claims Handler', slug: 'claims_handler' },
       { id: 'intimation_user', label: 'Claims Intimation User', slug: 'intimation_user' },
       { id: 'call_centre', label: 'Call Centre', slug: 'call_centre' },
-      { id: 'claims_handler', label: 'Claims Handler', slug: 'claims_handler' },
       { id: 'claims_manager', label: 'Claims Manager', slug: 'claims_manager' },
       { id: 'claims_approver', label: 'Claims Approver', slug: 'claims_approver' },
       { id: 'liability_assessor', label: 'Liability Assessor', slug: 'liability_assessor' },
       { id: 'legal_officer', label: 'Legal / Litigation Officer', slug: 'legal_officer' },
+      { id: 'surveyor', label: 'Surveyor / Loss Assessor', slug: 'surveyor' },
       { id: 'advocate', label: 'Advocate / Legal Representative', slug: 'advocate' },
       { id: 'finance', label: 'Finance / Payment User', slug: 'finance' },
       { id: 'recovery', label: 'Recovery Officer', slug: 'recovery' },
-      { id: 'investigation', label: 'Investigation Officer', slug: 'investigation' },
-      { id: 'surveyor', label: 'Surveyor / Loss Assessor', slug: 'surveyor' },
-      { id: 'qc', label: 'QC Reviewer', slug: 'qc' },
-      { id: 'admin', label: 'Admin User', slug: 'admin' },
       { id: 'mis', label: 'MIS / Reporting User', slug: 'mis' },
-      { id: 'court', label: 'Court / Tribunal', slug: 'court' },
-      { id: 'police_io', label: 'Police / IO', slug: 'police_io' },
-      { id: 'service_provider', label: 'Service Provider', slug: 'service_provider' },
-      { id: 'insured', label: 'Insured', slug: 'insured' },
-      { id: 'claimant', label: 'Third-Party Claimant', slug: 'claimant' }
+      { id: 'admin', label: 'Admin User', slug: 'admin' },
+      { id: 'qc', label: 'QC Reviewer', slug: 'qc' },
+      { id: 'investigation_unit', label: 'Investigation Unit', slug: 'investigation_unit' },
+      { id: 'investigation', label: 'Investigation Officer / Investigator', slug: 'investigation' },
+      { id: 'external_assessor', label: 'External Expert / Assessor', slug: 'external_assessor' }
     ];
     let savedRoleId = '';
     try { savedRoleId = localStorage.getItem('tp-selected-role') || ''; } catch (e) { }
@@ -108,8 +105,8 @@
           { id: 'persona-hub', label: 'Persona Hub', icon: 'home', href: '#/', active: false }
         ] : [])
       ];
-    } else {
-      // Primary Sidebar Navigation Items matching Motor TP Claims Handler reference
+    } else if (p.slug === 'claims_handler') {
+      // Locked Claims Handler Sidebar Navigation (unchanged)
       navItems = [
         {
           id: 'dashboard',
@@ -120,7 +117,7 @@
         },
         {
           id: 'queue',
-          label: p.slug === 'claims_handler' ? 'My Work Queue' : 'Work Queue',
+          label: 'My Work Queue',
           icon: 'clipboard',
           href: `#/p/${p.slug}/queue`,
           badge: qn,
@@ -178,6 +175,15 @@
           active: view === 'reports'
         }] : [])
       ];
+    } else {
+      // Role-scoped dedicated multi-page navigation (leaves claims_handler and claims_manager untouched)
+      navItems = TP.roleNavItems
+        ? TP.roleNavItems(p, view, q, qn, isDemo)
+        : [
+            { id: 'dashboard', label: 'Workspace', icon: 'grid', href: `#/p/${p.slug}`, active: view === 'dashboard' },
+            { id: 'queue', label: 'Work Queue', icon: 'clipboard', href: `#/p/${p.slug}/queue`, badge: qn, active: view === 'queue' },
+            { id: 'claims', label: 'All Claims', icon: 'folder', href: `#/p/${p.slug}/claims`, active: view === 'claims' || view === 'claim' }
+          ];
     }
 
     const isClaimView = view === 'claim';

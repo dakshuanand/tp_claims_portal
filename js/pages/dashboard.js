@@ -760,6 +760,10 @@
     if (p.slug === 'claims_manager' && TP.pages.managerDashboard) {
       return TP.pages.managerDashboard(p);
     }
+    if (TP.pages.roleWorkspace) {
+      const rw = TP.pages.roleWorkspace(p);
+      if (rw) return rw;
+    }
 
     // Default dashboard for other personas
     const scope = TP.scopeOf(p); const total = scope.length;

@@ -309,11 +309,43 @@
     if (p.slug === 'recovery') {
       return c.status === 'recovery_pending';
     }
+    if (p.slug === 'intimation_user' || p.slug === 'call_centre') {
+      return ['intimated', 'nbnr', 'policy_validation'].includes(c.status);
+    }
+    if (p.slug === 'investigation_unit' || p.slug === 'investigation') {
+      return ['under_investigation', 'registered'].includes(c.status);
+    }
+    if (p.slug === 'surveyor' || p.slug === 'external_assessor') {
+      return ['under_investigation', 'quantum_assessment', 'registered'].includes(c.status);
+    }
+    if (p.slug === 'qc' || p.slug === 'admin') {
+      return false;
+    }
     if (p.slug === 'claims_manager') return false;
     if (Array.isArray(p.statuses)) return p.statuses.includes(c.status);
     return false;
   };
   TP.canManagerAct = (p, c) => !!(p && p.slug === 'claims_manager' && c && c.status !== 'closed');
+  TP.roleClaimPolicy = (slug) => {
+    const MAP = {
+      intimation_user: { tabs: ['step', 'documents'], note: 'Intake & Registration scope: Validation, Intimation & Document capture only.' },
+      call_centre: { tabs: ['step', 'communication'], note: 'Call Centre & CRM scope: Intake details, Claim status & Grievance communication.' },
+      claims_approver: { tabs: ['step', 'financial', 'documents'], note: 'Approval Authority scope: Liability, Offer, Compromise, Denial & Reserve sign-offs.' },
+      liability_assessor: { tabs: ['step', 'documents', 'financial'], note: 'Assessment scope: Liability evaluation, Statutory defences & Quantum computation.' },
+      legal_officer: { tabs: ['step', 'documents', 'financial', 'communication'], note: 'Litigation Officer scope: Court petitions, Advocates, Written Statements & Awards.' },
+      advocate: { tabs: ['step', 'documents', 'communication'], note: 'Panel Advocate scope: Written Statements, Hearings, Evidence & Fee bills.' },
+      finance: { tabs: ['step', 'financial', 'documents'], note: 'Finance scope: Award deposit, TDS compliance, Payment initiation & Failure reissue.' },
+      recovery: { tabs: ['step', 'financial', 'communication'], note: 'Recovery scope: Pay-and-recover, Inter-insurer receipts & Write-off requests.' },
+      surveyor: { tabs: ['step', 'documents'], note: 'Surveyor scope: TPPD damage inspection, Repair estimates & Depreciation.' },
+      investigation_unit: { tabs: ['step', 'documents'], note: 'Investigation Unit scope: Referrals, Fraud Watchlist, Appointment & TAT tracking.' },
+      investigation: { tabs: ['step', 'documents'], note: 'Investigator scope: Field verification (Vehicle, DL, Owner-Driver, Income & Injury).' },
+      external_assessor: { tabs: ['step', 'documents'], note: 'External Expert scope: Medical Board, Permanent Disability & TPPD technical assessment.' },
+      qc: { tabs: ['step', 'documents', 'financial'], note: 'Quality Reviewer (Read-Only) scope: Closed & Paid claim audit checks.' },
+      admin: { tabs: ['step', 'financial'], note: 'Admin Governance (Read-Only) scope: Integration exceptions, Master rules & Audit trail.' },
+      mis: { tabs: ['step', 'financial'], note: 'MIS Analyst (Read-Only) scope: Portfolio metrics, Reserve movement & Register inspection.' }
+    };
+    return MAP[slug] || { tabs: ['step', 'documents', 'financial', 'communication'], note: '' };
+  };
 
   TP.closureChecklistStatus = (c) => {
     const isCourtOpen = !!((c.litigated && ['petition_received', 'ws_due', 'under_trial', 'lok_adalat', 'award_passed'].includes(c.status)) || c.courtCaseOpen);
