@@ -85,9 +85,74 @@
     }
   };
 
-  /* ---- Claims Handler Dashboard: My Dashboard & Overall Work ---- */
+  /* ---- Shared Monthly Productivity & SVG Trend Helper ---- */
+  TP.computeMonthlyProductivity = (claimsList) => {
+    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const baseDate = TP.today instanceof Date ? TP.today : new Date();
+    const isClosed = (c) => c.status === 'closed' || c.status === 'paid' || c.status === 'repudiated' || c.stage === 'Archive';
+    const buckets = [];
+    for (let i = 5; i >= 0; i--) {
+      const mDate = new Date(baseDate.getFullYear(), baseDate.getMonth() - i, 1);
+      buckets.push({
+        key: `${mDate.getFullYear()}-${mDate.getMonth()}`,
+        label: MONTHS_SHORT[mDate.getMonth()],
+        handled: 0,
+        closed: 0
+      });
+    }
+    const list = claimsList || [];
+    list.forEach((c, idx) => {
+      const age = typeof c.ageDays === 'number' ? c.ageDays : ((TP.hash ? TP.hash(c.id || String(idx)) : idx) % 165);
+      const monthsAgo = Math.min(5, Math.max(0, Math.floor((age % 180) / 30)));
+      const b = buckets[5 - monthsAgo];
+      if (b) {
+        b.handled++;
+        if (isClosed(c)) b.closed++;
+      }
+    });
+    return buckets;
+  };
+
+  TP.renderMonthlyTrendChart = (buckets, opts) => {
+    opts = opts || {};
+    const primaryLbl = opts.primary || 'Handled';
+    const secondaryLbl = opts.secondary || 'Closed';
+    const maxVal = Math.max(4, ...buckets.map(b => Math.max(b.handled, b.closed)));
+    const W = 420, H = 185, L = 34, R = 14, T = 16, B = 28;
+    const iw = W - L - R, ih = H - T - B;
+    const step = iw / Math.max(buckets.length, 1);
+    const barW = Math.min(18, Math.floor(step * 0.28));
+    let svg = '';
+    for (let g = 0; g <= 4; g++) {
+      const val = Math.round((maxVal * g) / 4);
+      const y = T + ih - (g / 4) * ih;
+      svg += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${g ? '3 3' : ''}"/>`;
+      svg += `<text x="${L - 6}" y="${y + 3}" text-anchor="end" font-size="10" fill="#64748b">${val}</text>`;
+    }
+    buckets.forEach((b, i) => {
+      const cx = L + step * i + step / 2;
+      const h1 = (b.handled / maxVal) * ih;
+      const h2 = (b.closed / maxVal) * ih;
+      const y1 = T + ih - h1;
+      const y2 = T + ih - h2;
+      svg += `<rect x="${cx - barW - 2}" y="${y1}" width="${barW}" height="${Math.max(h1, 2)}" rx="3" fill="#2563eb"><title>${esc(b.label)} ${esc(primaryLbl)}: ${num(b.handled)}</title></rect>`;
+      svg += `<rect x="${cx + 2}" y="${y2}" width="${barW}" height="${Math.max(h2, 2)}" rx="3" fill="#10b981"><title>${esc(b.label)} ${esc(secondaryLbl)}: ${num(b.closed)}</title></rect>`;
+      svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#475569">${esc(b.label)}</text>`;
+    });
+    return `
+      <div class="cc-trend-wrap">
+        <svg viewBox="0 0 ${W} ${H}" class="cc-trend-svg" role="img" aria-label="Monthly productivity trend">${svg}</svg>
+        <div class="cc-trend-legend">
+          <span><i style="background:#2563eb"></i>${esc(primaryLbl)}</span>
+          <span><i style="background:#10b981"></i>${esc(secondaryLbl)}</span>
+        </div>
+      </div>`;
+  };
+
+  /* ---- Claims Handler Dashboard: My Dashboard & My Performance ---- */
   function renderClaimsCommandCentre(p) {
     TP._ccState = TP._ccState || { mode: 'my', period: 'all' };
+    if (TP._ccState.mode === 'overall') TP._ccState.mode = 'performance';
     const scopeAll = TP.scopeOf(p);
     const ownerFn = (c) => (typeof TP.ownerOf === 'function' ? TP.ownerOf(c, p) : c.handler);
     const myClaims = scopeAll.filter(c => ownerFn(c) === p.user.name);
@@ -460,7 +525,149 @@
         </div>`;
     };
 
+    const renderMyPerformanceBody = (periodVal) => {
+      const daysLimit = periodVal === '7' ? 7 : periodVal === '30' ? 30 : periodVal === '90' ? 90 : periodVal === '180' ? 180 : null;
+      const pool = daysLimit === null ? myClaims : myClaims.filter(c => (c.ageDays || 0) <= daysLimit);
+      const isClosedPersonal = (c) => c.status === 'closed' || c.status === 'paid' || c.status === 'repudiated' || c.stage === 'Archive';
+      const myClosed = pool.filter(isClosedPersonal);
+      const myPending = pool.filter(c => !isClosedPersonal(c));
+      const myBreached = myPending.filter(c => TP.sla(c, p.slug).state === 'breached');
+      const slaAdhPct = myPending.length ? Math.round(((myPending.length - myBreached.length) / myPending.length) * 100) : 100;
+      const resSource = myClosed.length ? myClosed : pool;
+      const avgResDays = resSource.length ? Math.round(resSource.reduce((s, c) => s + (Number(c.ageDays) || 14), 0) / resSource.length) : 0;
+
+      const perfKpis = [
+        { id: 'cc-perf-handled', label: 'Claims Handled', value: num(pool.length), icon: 'briefcase', tone: 'blue', href: `#/p/${p.slug}/queue?view=my` },
+        { id: 'cc-perf-closed', label: 'Claims Closed', value: num(myClosed.length), icon: 'checkCircle', tone: 'green', href: `#/p/${p.slug}/claims` },
+        { id: 'cc-perf-pending', label: 'Pending Claims', value: num(myPending.length), icon: 'clock', tone: 'orange', href: `#/p/${p.slug}/queue?view=my` },
+        { id: 'cc-perf-sla', label: 'SLA Adherence', value: `${slaAdhPct}%`, icon: 'shieldCheck', tone: 'teal', href: `#/p/${p.slug}/queue?view=my` },
+        { id: 'cc-perf-tat', label: 'Average Resolution Time', value: `${avgResDays}d`, icon: 'activity', tone: 'purple', href: `#/p/${p.slug}/queue?view=my` }
+      ];
+
+      const buckets = TP.computeMonthlyProductivity(pool);
+      const stageRows = (TP.STAGES || []).map(s => {
+        const sub = s.key === 'Closure'
+          ? pool.filter(c => c.stage === 'Closure' || c.stage === 'Archive')
+          : pool.filter(c => c.stage === s.key);
+        const subOpen = sub.filter(c => !isClosedPersonal(c));
+        const subBr = subOpen.filter(c => TP.sla(c, p.slug).state === 'breached').length;
+        const adh = subOpen.length ? Math.round(((subOpen.length - subBr) / subOpen.length) * 100) : 100;
+        const avgAge = sub.length ? Math.round(sub.reduce((a, c) => a + (Number(c.ageDays) || 0), 0) / sub.length) : 0;
+        const share = pool.length ? Math.round((sub.length / pool.length) * 100) : 0;
+        return { key: s.key, color: s.color, count: sub.length, share, avgAge, adh };
+      });
+
+      const lossItems = ['Death', 'Grievous Injury', 'Simple Injury', 'TP Property Damage'].map((l, idx) => ({
+        label: l,
+        value: pool.filter(c => c.loss === l).length,
+        color: ['#ef4444', '#f59e0b', '#0ea5e9', '#8b5cf6'][idx]
+      }));
+
+      const slaStats = [
+        { label: 'Within SLA', count: myPending.filter(c => TP.sla(c, p.slug).state === 'ok').length, color: '#10b981' },
+        { label: 'Due Today', count: myPending.filter(c => TP.sla(c, p.slug).state === 'today').length, color: '#f59e0b' },
+        { label: 'At Risk', count: myPending.filter(c => TP.sla(c, p.slug).state === 'risk').length, color: '#f97316' },
+        { label: 'Breached', count: myBreached.length, color: '#ef4444' }
+      ];
+
+      return `
+        <section class="cc-kpis" id="cc-perf-kpis" aria-label="My individual performance metrics">
+          ${perfKpis.map(k => `
+            <a class="cc-kpi" id="${k.id}" href="${k.href}">
+              <div class="cc-kpi-icon-box cc-tone-${k.tone}">${icon(k.icon, 17)}</div>
+              <div class="cc-kpi-body">
+                <span class="cc-kpi-label" title="${esc(k.label)}">${esc(k.label)}</span>
+                <span class="cc-kpi-val">${esc(k.value)}</span>
+              </div>
+              <span class="cc-kpi-caret" aria-hidden="true">${icon('chevronRight', 15)}</span>
+            </a>
+          `).join('')}
+        </section>
+
+        <div class="cc-grid-top">
+          <section class="cc-card" id="cc-perf-trend-card">
+            <div class="cc-card-head">
+              <div class="cc-card-title-wrap">
+                <h3 class="cc-card-title"><span class="cc-title-ico cc-tone-blue">${icon('chart', 15)}</span> Monthly Productivity Trend</h3>
+              </div>
+              <div class="cc-card-tools">
+                <select class="cc-period-select" id="cc-perf-period" aria-label="Filter performance period">
+                  <option value="all"${periodVal === 'all' ? ' selected' : ''}>All My Claims</option>
+                  <option value="30"${periodVal === '30' ? ' selected' : ''}>Last 30 Days</option>
+                  <option value="90"${periodVal === '90' ? ' selected' : ''}>Last 90 Days</option>
+                  <option value="180"${periodVal === '180' ? ' selected' : ''}>Last 180 Days</option>
+                </select>
+              </div>
+            </div>
+            ${TP.renderMonthlyTrendChart(buckets, { primary: 'Handled', secondary: 'Closed' })}
+          </section>
+
+          <section class="cc-card" id="cc-perf-stage-card">
+            <div class="cc-card-head">
+              <div class="cc-card-title-wrap">
+                <h3 class="cc-card-title"><span class="cc-title-ico cc-tone-blue">${icon('layers', 15)}</span> Stage-Wise Performance Analytics</h3>
+              </div>
+              <div class="cc-card-tools">
+                <a class="cc-view-all" href="#/p/${p.slug}/queue?view=my">Open My Queue ${icon('arrowRight', 13)}</a>
+              </div>
+            </div>
+            <div class="cc-table-wrap">
+              <table class="cc-table">
+                <thead>
+                  <tr><th>Stage</th><th>My Claims</th><th>Workload Share</th><th>Avg Age</th><th>SLA Adherence</th></tr>
+                </thead>
+                <tbody>
+                  ${stageRows.map(r => `
+                    <tr>
+                      <td><a class="cc-claim-link" href="#/p/${p.slug}/queue?view=my&stage=${encodeURIComponent(r.key)}"><i class="cc-stage-dot" style="background:${r.color};margin-right:6px"></i>${esc(r.key)}</a></td>
+                      <td class="mono"><b>${num(r.count)}</b></td>
+                      <td class="mono">${r.share}%</td>
+                      <td class="mono">${r.avgAge}d</td>
+                      <td><span class="cc-pill ${r.adh >= 80 ? 'cc-pill-green' : r.adh >= 60 ? 'cc-pill-amber' : 'cc-pill-red'}">${r.adh}%</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div class="cc-grid-mid">
+          <section class="cc-card" id="cc-perf-loss-card">
+            <div class="cc-card-head">
+              <div class="cc-card-title-wrap">
+                <h3 class="cc-card-title"><span class="cc-title-ico cc-tone-purple">${icon('pie', 15)}</span> Personal Workload by Loss Type</h3>
+              </div>
+            </div>
+            ${TP.charts.pieLegend(lossItems, true)}
+          </section>
+
+          <section class="cc-card" id="cc-perf-sla-card">
+            <div class="cc-card-head">
+              <div class="cc-card-title-wrap">
+                <h3 class="cc-card-title"><span class="cc-title-ico cc-tone-teal">${icon('shieldCheck', 15)}</span> My SLA Standing (${num(myPending.length)} Open)</h3>
+              </div>
+              <div class="cc-card-tools">
+                <a class="cc-view-all" href="#/p/${p.slug}/queue?view=my&sla=breached">Review Overdue ${icon('arrowRight', 13)}</a>
+              </div>
+            </div>
+            <div class="cc-sla-bars">
+              ${slaStats.map(s => {
+                const pct = myPending.length ? Math.round((s.count / myPending.length) * 100) : 0;
+                return `
+                  <div class="cc-sla-bar-row">
+                    <div class="cc-sla-bar-top"><span>${esc(s.label)}</span><b class="mono">${num(s.count)} (${pct}%)</b></div>
+                    <div class="cc-sla-bar-track"><div class="cc-sla-bar-fill" style="width:${pct}%;background:${s.color}"></div></div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    };
+
     const renderDashboardBody = (mode, periodVal) => {
+      if (mode === 'performance') return renderMyPerformanceBody(periodVal);
       const d = getModeData(mode, periodVal);
       const isMy = mode === 'my';
       const renderActivityText = (txt, cid, slug) => {
@@ -640,8 +847,8 @@
               <button type="button" class="cc-seg-btn ${mode === 'my' ? 'active' : ''}" id="cc-tab-my" data-cc-mode="my" role="tab" aria-selected="${mode === 'my'}">
                 ${icon('user', 14)}<span>My Dashboard</span>
               </button>
-              <button type="button" class="cc-seg-btn ${mode === 'overall' ? 'active' : ''}" id="cc-tab-overall" data-cc-mode="overall" role="tab" aria-selected="${mode === 'overall'}">
-                ${icon('users', 14)}<span>Overall Work</span>
+              <button type="button" class="cc-seg-btn ${mode === 'performance' ? 'active' : ''}" id="cc-tab-perf" data-cc-mode="performance" role="tab" aria-selected="${mode === 'performance'}">
+                ${icon('chart', 14)}<span>My Performance</span>
               </button>
             </div>
             <div class="cc-live-bar">
@@ -662,7 +869,7 @@
     const bindCommandCentre = (root) => {
       const bodyEl = root.querySelector('#cc-body');
       const tabMy = root.querySelector('#cc-tab-my');
-      const tabOverall = root.querySelector('#cc-tab-overall');
+      const tabPerf = root.querySelector('#cc-tab-perf');
       const refreshBtn = root.querySelector('#cc-btn-refresh');
       const stampEl = root.querySelector('#cc-live-stamp');
 
@@ -674,6 +881,14 @@
             TP._ccState.period = periodSel.value || 'all';
             const d = getModeData(TP._ccState.mode, TP._ccState.period);
             donutWrap.innerHTML = renderStageDonutHtml(d);
+          };
+        }
+        const perfPeriodSel = root.querySelector('#cc-perf-period');
+        if (perfPeriodSel && bodyEl) {
+          perfPeriodSel.onchange = () => {
+            TP._ccState.period = perfPeriodSel.value || 'all';
+            bodyEl.innerHTML = renderDashboardBody(TP._ccState.mode, TP._ccState.period);
+            bindBodyInteractive();
           };
         }
 
@@ -710,14 +925,14 @@
       };
 
       const switchMode = (nextMode) => {
-        TP._ccState.mode = nextMode === 'overall' ? 'overall' : 'my';
+        TP._ccState.mode = nextMode === 'performance' ? 'performance' : 'my';
         if (tabMy) {
           tabMy.classList.toggle('active', TP._ccState.mode === 'my');
           tabMy.setAttribute('aria-selected', TP._ccState.mode === 'my' ? 'true' : 'false');
         }
-        if (tabOverall) {
-          tabOverall.classList.toggle('active', TP._ccState.mode === 'overall');
-          tabOverall.setAttribute('aria-selected', TP._ccState.mode === 'overall' ? 'true' : 'false');
+        if (tabPerf) {
+          tabPerf.classList.toggle('active', TP._ccState.mode === 'performance');
+          tabPerf.setAttribute('aria-selected', TP._ccState.mode === 'performance' ? 'true' : 'false');
         }
         if (bodyEl) {
           bodyEl.classList.add('is-switching');
@@ -728,7 +943,7 @@
       };
 
       if (tabMy) tabMy.onclick = () => switchMode('my');
-      if (tabOverall) tabOverall.onclick = () => switchMode('overall');
+      if (tabPerf) tabPerf.onclick = () => switchMode('performance');
       if (refreshBtn) {
         refreshBtn.onclick = () => {
           if (stampEl) stampEl.innerHTML = `Live Data &bull; ${esc(fmtLiveStamp())}`;

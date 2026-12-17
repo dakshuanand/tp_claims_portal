@@ -118,8 +118,11 @@
     // Reserve Alerts (outside tolerance + major loss)
     const reserveAlertRows = [...majorLossList, ...reserveOutList.filter(x => !majorLossList.includes(x))].slice(0, 6);
 
-    const html = `
-      <div class="cc-root">
+    TP._mgrDashMode = TP._mgrDashMode || 'my';
+    const closedClaims = allClaims.filter(isClosedLike);
+    const teamSlaAdh = openClaims.length ? Math.round(((openClaims.length - breached.length) / openClaims.length) * 100) : 100;
+
+    const renderMyView = () => `
         <section class="mgr-kpi-grid" aria-label="Manager KPIs">
           ${kpis.map(k => `
             <a class="cc-kpi mgr-kpi-card" href="${k.href}">
@@ -314,21 +317,237 @@
             </div>
           </div>
         </section>
+    `;
+
+    const renderOverallView = () => {
+      const teamKpis = [
+        { label: 'Team Open Claims', val: num(openClaims.length), icon: 'briefcase', tone: 'blue', href: `#/p/${p.slug}/queue?view=team` },
+        { label: 'Claims Closed', val: num(closedClaims.length), icon: 'checkCircle', tone: 'green', href: `#/p/${p.slug}/claims` },
+        { label: 'Team SLA Adherence', val: `${teamSlaAdh}%`, icon: 'shieldCheck', tone: 'teal', href: `#/p/${p.slug}/sla` },
+        { label: 'Overdue Claims', val: num(breached.length), icon: 'alert', tone: 'red', href: `#/p/${p.slug}/queue?view=team&sla=breached` },
+        { label: 'Pending Approvals', val: num(approvals.length), icon: 'flag', tone: 'purple', href: `#/p/${p.slug}/approvals` }
+      ];
+      const stageItems = (TP.STAGES || []).map(s => {
+        const count = s.key === 'Closure'
+          ? allClaims.filter(c => c.stage === 'Closure' || c.stage === 'Archive').length
+          : allClaims.filter(c => c.stage === s.key).length;
+        return { key: s.key, label: s.key, value: count, color: s.color, pct: allClaims.length ? Math.round((count / allClaims.length) * 100) : 0 };
+      });
+      const buckets = TP.computeMonthlyProductivity ? TP.computeMonthlyProductivity(allClaims) : [];
+      const trendHtml = TP.renderMonthlyTrendChart ? TP.renderMonthlyTrendChart(buckets, { primary: 'Team Intake', secondary: 'Team Closed' }) : '';
+      const slaBreakdown = [
+        { label: 'Within SLA', count: openClaims.filter(c => TP.sla(c, p.slug).state === 'ok').length, color: '#10b981' },
+        { label: 'Due Today', count: openClaims.filter(c => TP.sla(c, p.slug).state === 'today').length, color: '#f59e0b' },
+        { label: 'At Risk', count: openClaims.filter(c => TP.sla(c, p.slug).state === 'risk').length, color: '#f97316' },
+        { label: 'Overdue / Breached', count: breached.length, color: '#ef4444' }
+      ];
+      const appTypes = ['Liability Decision', 'Offer / Proposal', 'Compromise', 'Committee', 'Reopen'].map(t => {
+        const sub = approvals.filter(a => a.type === t);
+        return {
+          type: t,
+          count: sub.length,
+          breached: sub.filter(a => a.breached).length,
+          oldest: sub.reduce((mx, a) => Math.max(mx, a.age), 0)
+        };
+      });
+      const overdueTop = breached.slice().sort((a, b) => TP.sla(a, p.slug).d - TP.sla(b, p.slug).d).slice(0, 6);
+
+      return `
+        <section class="cc-kpis" aria-label="Team Performance KPIs">
+          ${teamKpis.map(k => `
+            <a class="cc-kpi" href="${k.href}">
+              <div class="cc-kpi-icon-box cc-tone-${k.tone}">${icon(k.icon, 17)}</div>
+              <div class="cc-kpi-body">
+                <span class="cc-kpi-label" title="${esc(k.label)}">${esc(k.label)}</span>
+                <span class="cc-kpi-val">${esc(k.val)}</span>
+              </div>
+              <span class="cc-kpi-caret" aria-hidden="true">${icon('chevronRight', 14)}</span>
+            </a>
+          `).join('')}
+        </section>
+
+        <div class="cc-grid-top">
+          <section class="cc-card">
+            <div class="cc-card-head">
+              <h3 class="cc-card-title">${icon('chart', 15)} Monthly Productivity Trends (Team)</h3>
+              <a class="cc-view-all" href="#/p/${p.slug}/reports">Reports &amp; MIS ${icon('arrowRight', 13)}</a>
+            </div>
+            ${trendHtml}
+          </section>
+
+          <section class="cc-card">
+            <div class="cc-card-head">
+              <h3 class="cc-card-title">${icon('pie', 15)} Claims by Stage</h3>
+              <a class="cc-view-all" href="#/p/${p.slug}/queue?view=team">Team Queue ${icon('arrowRight', 13)}</a>
+            </div>
+            <div class="cc-stage-donut-layout">
+              <div class="cc-donut-box">${TP.charts.donutSvg(stageItems.filter(s => s.value > 0), num(allClaims.length), 'Total Claims', 178)}</div>
+              <div class="cc-stage-legend">
+                ${stageItems.map(s => `
+                  <a class="cc-stage-leg-row" href="#/p/${p.slug}/queue?view=team&stage=${encodeURIComponent(s.key)}">
+                    <span class="cc-stage-leg-l"><i class="cc-stage-dot" style="background:${s.color}"></i><span class="cc-stage-name">${esc(s.label)}</span></span>
+                    <span class="cc-stage-leg-r"><b class="cc-stage-cnt">${num(s.value)}</b><span class="cc-stage-pct">${s.pct}%</span></span>
+                  </a>`).join('')}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="cc-grid-mid">
+          <section class="cc-card">
+            <div class="cc-card-head">
+              <h3 class="cc-card-title">${icon('users', 15)} Handler-wise Workload &amp; Team Performance</h3>
+              <a class="cc-view-all" href="#/p/${p.slug}/allocation">Allocation ${icon('arrowRight', 13)}</a>
+            </div>
+            <div class="cc-table-wrap">
+              <table class="cc-table">
+                <thead><tr><th>Handler</th><th>Open</th><th>Due Today</th><th>Overdue</th><th>SLA %</th><th>Capacity</th></tr></thead>
+                <tbody>
+                  ${workloadRows.map(r => {
+                    const hSla = r.open ? Math.round(((r.open - r.breached) / r.open) * 100) : 100;
+                    return `
+                      <tr>
+                        <td><a class="cc-claim-link" href="#/p/${p.slug}/queue?view=team&handler=${encodeURIComponent(r.name)}">${esc(r.name)}</a></td>
+                        <td class="mono">${num(r.open)}</td>
+                        <td class="mono">${num(r.dueToday)}</td>
+                        <td>${r.breached ? `<span class="cc-pill cc-pill-red">${num(r.breached)}</span>` : '<span class="cc-pill cc-pill-green">0</span>'}</td>
+                        <td class="mono"><b>${hSla}%</b></td>
+                        <td style="min-width:110px">
+                          <div style="display:flex;align-items:center;gap:6px">
+                            <div style="flex:1;height:6px;background:#e2e8f0;border-radius:99px;overflow:hidden"><div style="width:${r.pct}%;height:100%;background:${r.pct > 85 ? '#ef4444' : '#2563eb'}"></div></div>
+                            <span class="mono" style="font-size:11px;color:var(--muted)">${r.pct}%</span>
+                          </div>
+                        </td>
+                      </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="cc-card">
+            <div class="cc-card-head">
+              <h3 class="cc-card-title">${icon('shieldCheck', 15)} SLA Analysis (${num(openClaims.length)} Open)</h3>
+              <a class="cc-view-all" href="#/p/${p.slug}/sla">SLA &amp; TAT ${icon('arrowRight', 13)}</a>
+            </div>
+            <div class="cc-sla-bars">
+              ${slaBreakdown.map(s => {
+                const pct = openClaims.length ? Math.round((s.count / openClaims.length) * 100) : 0;
+                return `
+                  <div class="cc-sla-bar-row">
+                    <div class="cc-sla-bar-top"><span>${esc(s.label)}</span><b class="mono">${num(s.count)} (${pct}%)</b></div>
+                    <div class="cc-sla-bar-track"><div class="cc-sla-bar-fill" style="width:${pct}%;background:${s.color}"></div></div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+
+        <div class="cc-grid-top">
+          <section class="cc-card">
+            <div class="cc-card-head">
+              <h3 class="cc-card-title">${icon('alert', 15)} Overdue Claims (${num(breached.length)})</h3>
+              <a class="cc-view-all" href="#/p/${p.slug}/queue?view=team&sla=breached">View All ${icon('arrowRight', 13)}</a>
+            </div>
+            <div class="cc-table-wrap">
+              <table class="cc-table">
+                <thead><tr><th>Claim</th><th>Claimant &amp; Loss</th><th>Handler</th><th>SLA Status</th></tr></thead>
+                <tbody>
+                  ${overdueTop.map(c => `
+                    <tr>
+                      <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
+                      <td>${esc(c.claimant)} · <span style="color:var(--muted)">${esc(c.loss)}</span></td>
+                      <td>${esc(c.handler || 'Unassigned')}</td>
+                      <td>${TP.slaChip(c, p.slug)}</td>
+                    </tr>
+                  `).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:12px">No overdue claims.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="cc-card">
+            <div class="cc-card-head">
+              <h3 class="cc-card-title">${icon('shieldCheck', 15)} Pending Approvals (${num(approvals.length)})</h3>
+              <a class="cc-view-all" href="#/p/${p.slug}/approvals">View Pendency ${icon('arrowRight', 13)}</a>
+            </div>
+            <div class="cc-table-wrap">
+              <table class="cc-table">
+                <thead><tr><th>Approval Type</th><th>Pending</th><th>Breached</th><th>Oldest Age</th></tr></thead>
+                <tbody>
+                  ${appTypes.map(a => `
+                    <tr>
+                      <td><a class="cc-claim-link" href="#/p/${p.slug}/approvals?type=${encodeURIComponent(a.type)}">${esc(a.type)}</a></td>
+                      <td class="mono"><b>${num(a.count)}</b></td>
+                      <td>${a.breached ? `<span class="cc-pill cc-pill-red">${num(a.breached)}</span>` : '<span class="cc-pill cc-pill-green">0</span>'}</td>
+                      <td class="mono">${a.count ? a.oldest + 'd' : '—'}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      `;
+    };
+
+    const html = `
+      <div class="cc-root" id="mgr-root">
+        <div class="cc-switcher-row">
+          <div class="cc-seg" id="mgr-view-switch" role="tablist" aria-label="Manager dashboard view">
+            <button type="button" class="cc-seg-btn ${TP._mgrDashMode === 'my' ? 'active' : ''}" id="mgr-tab-my" data-mgr-mode="my" role="tab" aria-selected="${TP._mgrDashMode === 'my'}">
+              ${icon('user', 14)}<span>My Dashboard</span>
+            </button>
+            <button type="button" class="cc-seg-btn ${TP._mgrDashMode === 'overall' ? 'active' : ''}" id="mgr-tab-overall" data-mgr-mode="overall" role="tab" aria-selected="${TP._mgrDashMode === 'overall'}">
+              ${icon('users', 14)}<span>Overall Work</span>
+            </button>
+          </div>
+        </div>
+        <div class="cc-body" id="mgr-dash-body">
+          ${TP._mgrDashMode === 'overall' ? renderOverallView() : renderMyView()}
+        </div>
       </div>
     `;
+
     return {
       html,
       after: (root) => {
         if (!root) return;
-        const btn = root.querySelector('#mgr-toggle-insights');
-        const pnl = root.querySelector('#mgr-insights-panel');
-        if (btn && pnl) {
-          btn.onclick = () => {
-            const open = pnl.style.display === 'none';
-            pnl.style.display = open ? 'block' : 'none';
-            btn.innerHTML = `${icon('chart', 13)} ${open ? 'Hide Insights' : 'Show Insights'}`;
-          };
-        }
+        const bodyEl = root.querySelector('#mgr-dash-body');
+        const tabMy = root.querySelector('#mgr-tab-my');
+        const tabOv = root.querySelector('#mgr-tab-overall');
+
+        const bindInsights = () => {
+          const btn = root.querySelector('#mgr-toggle-insights');
+          const pnl = root.querySelector('#mgr-insights-panel');
+          if (btn && pnl) {
+            btn.onclick = () => {
+              const open = pnl.style.display === 'none';
+              pnl.style.display = open ? 'block' : 'none';
+              btn.innerHTML = `${icon('chart', 13)} ${open ? 'Hide Insights' : 'Show Insights'}`;
+            };
+          }
+        };
+
+        const switchMgrMode = (next) => {
+          TP._mgrDashMode = next === 'overall' ? 'overall' : 'my';
+          if (tabMy) {
+            tabMy.classList.toggle('active', TP._mgrDashMode === 'my');
+            tabMy.setAttribute('aria-selected', TP._mgrDashMode === 'my' ? 'true' : 'false');
+          }
+          if (tabOv) {
+            tabOv.classList.toggle('active', TP._mgrDashMode === 'overall');
+            tabOv.setAttribute('aria-selected', TP._mgrDashMode === 'overall' ? 'true' : 'false');
+          }
+          if (bodyEl) {
+            bodyEl.innerHTML = TP._mgrDashMode === 'overall' ? renderOverallView() : renderMyView();
+            bindInsights();
+          }
+        };
+
+        if (tabMy) tabMy.onclick = () => switchMgrMode('my');
+        if (tabOv) tabOv.onclick = () => switchMgrMode('overall');
+        bindInsights();
       }
     };
   };

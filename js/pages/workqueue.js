@@ -209,6 +209,7 @@
       sla: q.sla || '',
       priority: q.priority || '',
       type: q.type || '',
+      loss: q.loss || '',
       handler: q.handler || '',
       court: q.court || '',
       event: q.event || '',
@@ -217,6 +218,7 @@
       pending: q.pending === '1',
       inv: q.inv === '1',
       hearing: q.hearing || '',
+      openClosed: q.closed === '1' ? 'closed' : 'open',
       view: opts.all ? (isManagerOrLead ? 'team' : 'my') : defaultView,
       text: '',
       sort: { k: 'sla', dir: 1 },
@@ -228,11 +230,16 @@
       taskMode: q.taskMode === 'calendar' ? 'calendar' : 'list' // 'list' | 'calendar'
     };
 
-    const byStageTabs = true;
+    const isClosedClaim = (c) => c.status === 'closed' || c.status === 'repudiated' || c.stage === 'Archive';
+    const displayStageOf = (c) => {
+      if (c.status === 'liability_assessment' || c.status === 'quantum_assessment') return 'Liability & Quantum';
+      const sg = (TP.STATUS[c.status] && TP.STATUS[c.status].stage) || c.stage || '—';
+      return sg === 'Archive' ? 'Closure' : sg;
+    };
     const base = () => opts.all ? TP.claims : TP.scopeOf(p);
     const queueBase = () => {
       const b = base();
-      if (st.view === 'unassigned') return b.filter(c => !c.handler && !['closed', 'repudiated'].includes(c.status) && c.stage !== 'Archive');
+      if (st.view === 'unassigned') return b.filter(c => !c.handler && !isClosedClaim(c));
       if (st.view === 'my') return b.filter(c => TP.ownerOf(c, p) === p.user.name);
       if (st.view === 'hold') return b.filter(c => c.onHold);
       if (st.view === 'tasks' || st.view === 'intimated') return isMgr ? b : b.filter(c => TP.ownerOf(c, p) === p.user.name);
@@ -241,50 +248,47 @@
     const hasMine = !opts.all && p.slug !== 'claimant';
     const isHandlerOrMgr = p.slug === 'claims_handler' || p.slug === 'claims_manager';
 
-    const tabsDef = () => {
-      const b = queueBase();
-      return TP.STAGES.map(s => {
-        const count = s.key === 'Closure'
-          ? b.filter(c => c.stage === 'Closure' || c.stage === 'Archive').length
-          : b.filter(c => c.stage === s.key).length;
-        return { key: s.key, label: s.key, n: count, f: 'stage' };
-      });
+    const matchesBaseFilters = (c, skipSla) => {
+      if (st.status && !st.status.split(',').includes(c.status)) return false;
+      if (st.stage) {
+        if (st.stage === 'Liability') {
+          if (!['liability_assessment', 'quantum_assessment'].includes(c.status) && c.stage !== 'Liability') return false;
+        } else if (st.stage === 'Closure') {
+          if (c.stage !== 'Closure' && c.stage !== 'Archive' && !isClosedClaim(c)) return false;
+        } else if (c.stage !== st.stage) {
+          return false;
+        }
+      } else if (!st.status && st.view !== 'hold' && st.view !== 'tasks' && st.view !== 'intimated') {
+        if (st.openClosed === 'closed' ? !isClosedClaim(c) : isClosedClaim(c)) return false;
+      }
+      if (st.priority && c.priority !== st.priority) return false;
+      if (st.type && c.type !== st.type) return false;
+      if (st.loss && c.loss !== st.loss) return false;
+      if (st.handler) {
+        if (st.handler === '__UNASSIGNED__' ? c.handler : c.handler !== st.handler) return false;
+      }
+      if (st.court && (c.court || c.city) !== st.court) return false;
+      if (st.event && c.eventTag !== st.event) return false;
+      if (st.fatal && !(c.loss === 'Death' || c.priority === 'Critical')) return false;
+      if (st.major && !(Number(c.reserve) >= 25)) return false;
+      if (st.pending && !c.pending) return false;
+      if (st.inv && !c.inv) return false;
+      if (st.hearing === 'week' && !(c.hearing && (c.hearing - TP.today) / 864e5 >= 0 && (c.hearing - TP.today) / 864e5 <= 7)) return false;
+      if (!skipSla && st.sla) { const s = TP.sla(c, p.slug).state; if (st.sla === 'breached' && s !== 'breached') return false; if (st.sla === 'today' && s !== 'today') return false; if (st.sla === 'risk' && s !== 'risk') return false; if (st.sla === 'ok' && s !== 'ok') return false; }
+      if (st.text) {
+        const t = st.text.toLowerCase();
+        const searchStr = [
+          c.id, c.policy, c.vehicle, vehMakeModel(c), c.loss, c.type, c.stage,
+          (TP.STATUS[c.status] && TP.STATUS[c.status].label),
+          c.firNo, c.fir, c.caseNo, c.mactCase, c.claimant, c.advocate, c.court, c.insured
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!searchStr.includes(t)) return false;
+      }
+      return true;
     };
 
     const filtered = () => {
-      let r = queueBase().filter(c => {
-        if (st.status && !st.status.split(',').includes(c.status)) return false;
-        if (st.stage) {
-          if (st.stage === 'Closure') {
-            if (c.stage !== 'Closure' && c.stage !== 'Archive') return false;
-          } else if (c.stage !== st.stage) {
-            return false;
-          }
-        }
-        if (st.priority && c.priority !== st.priority) return false;
-        if (st.type && c.type !== st.type) return false;
-        if (st.handler) {
-          if (st.handler === '__UNASSIGNED__' ? c.handler : c.handler !== st.handler) return false;
-        }
-        if (st.court && (c.court || c.city) !== st.court) return false;
-        if (st.event && c.eventTag !== st.event) return false;
-        if (st.fatal && !(c.loss === 'Death' || c.priority === 'Critical')) return false;
-        if (st.major && !(Number(c.reserve) >= 25)) return false;
-        if (st.pending && !c.pending) return false;
-        if (st.inv && !c.inv) return false;
-        if (st.hearing === 'week' && !(c.hearing && (c.hearing - TP.today) / 864e5 >= 0 && (c.hearing - TP.today) / 864e5 <= 7)) return false;
-        if (st.sla) { const s = TP.sla(c, p.slug).state; if (st.sla === 'breached' && s !== 'breached') return false; if (st.sla === 'today' && s !== 'today') return false; if (st.sla === 'risk' && s !== 'risk') return false; if (st.sla === 'ok' && s !== 'ok') return false; }
-        if (st.text) {
-          const t = st.text.toLowerCase();
-          const searchStr = [
-            c.id, c.policy, c.vehicle, vehMakeModel(c), c.loss, c.type, c.stage,
-            (TP.STATUS[c.status] && TP.STATUS[c.status].label),
-            c.firNo, c.fir, c.caseNo, c.mactCase, c.claimant, c.advocate, c.court, c.insured
-          ].filter(Boolean).join(' ').toLowerCase();
-          if (!searchStr.includes(t)) return false;
-        }
-        return true;
-      });
+      let r = queueBase().filter(c => matchesBaseFilters(c, false));
       const k = st.sort.k, d = st.sort.dir; const so = Object.keys(TP.STATUS);
       const val = {
         id: c => c.n,
@@ -315,18 +319,44 @@
       });
     };
 
-    const th = (k, label, sortable) => `<th class="${sortable ? 'sortable' : ''}" ${sortable ? `data-sort="${k}"` : ''}>${label}${st.sort.k === k ? (st.sort.dir === 1 ? ' ▲' : ' ▼') : ''}</th>`;
+    const th = (k, label, sortable, cls = '') => `<th class="${sortable ? 'sortable' : ''}${cls ? ' ' + cls : ''}" ${sortable ? `data-sort="${k}"` : ''}>${label}${st.sort.k === k ? (st.sort.dir === 1 ? ' ▲' : ' ▼') : ''}</th>`;
 
     const html = `
 <div class="wq-container" id="wq-container">
-  <!-- Stationary Top Section: Lifecycle Filters & Filter Toolbar -->
+  <!-- Stationary Top Section: Open/Closed Summary Bar & Filter Toolbar -->
   <div class="wq-fixed-top" id="wq-fixed-top">
-    <div class="wq-tabs-bar" id="wq-tabs-bar">
-      <div class="tabs" id="tabs"></div>
+    <div class="wq-top-bar" id="wq-top-bar">
+      <div class="wq-oc-tabs" id="wq-oc-tabs" role="tablist" aria-label="Claim open or closed filter">
+        <button type="button" class="tab wq-oc-btn ${st.openClosed === 'open' ? 'on' : ''}" id="wq-oc-open" data-oc="open">Open Claims <em id="wq-open-cnt">0</em></button>
+        <button type="button" class="tab wq-oc-btn ${st.openClosed === 'closed' ? 'on' : ''}" id="wq-oc-closed" data-oc="closed">Closed Claims <em id="wq-closed-cnt">0</em></button>
+      </div>
+      <div class="wq-summary-strip" id="wq-summary-strip">
+        <div class="wq-sum-pill" title="Claims in current view">
+          <span class="wq-sum-lbl">Claims</span>
+          <b class="mono" id="wq-sum-count">0</b>
+        </div>
+        <button type="button" class="wq-ind-pill wq-ind-breached ${st.sla === 'breached' ? 'on' : ''}" id="wq-ind-breached" title="Filter breached SLA claims">Breached <b class="mono" id="wq-ind-breached-cnt">0</b></button>
+        <button type="button" class="wq-ind-pill wq-ind-risk ${st.sla === 'risk' ? 'on' : ''}" id="wq-ind-risk" title="Filter at-risk SLA claims">At Risk <b class="mono" id="wq-ind-risk-cnt">0</b></button>
+        <div class="wq-sum-pill" title="Total reserve in current queue">
+          <span class="wq-sum-lbl">Reserve</span>
+          <b class="mono" id="wq-sum-reserve">₹0.0 L</b>
+        </div>
+        <button type="button" class="wq-sum-pill wq-sum-btn" id="wq-sum-diary" title="Open Today's Diary tasks">
+          ${icon('calendar', 13)}
+          <span class="wq-sum-lbl">Today's Diary</span>
+          <b class="mono" id="wq-sum-diary-cnt">0</b>
+        </button>
+        <button type="button" class="wq-sum-pill wq-sum-btn wq-sum-alert" id="wq-sum-alerts" title="Filter overdue SLA alerts">
+          ${icon('alert', 13)}
+          <span class="wq-sum-lbl">Alerts</span>
+          <b class="mono" id="wq-sum-alerts-cnt">0</b>
+        </button>
+      </div>
       <div class="wq-task-controls" id="wq-task-controls"></div>
     </div>
-    <div class="toolbar" id="toolbar">
-      <div class="search">${icon('search', 18)}<input id="qs" aria-label="Search claims" placeholder="Search by claim no., policy no., vehicle no., make/model, FIR no., MACT case no., claimant, court…"></div>
+
+    <div class="toolbar ${isMgr ? 'wq-toolbar--mgr' : ''}" id="toolbar">
+      <div class="search">${icon('search', 16)}<input id="qs" aria-label="Search claims" placeholder="Search claim no., vehicle, claimant, insured, FIR, MACT…"></div>
       ${hasMine ? `
         <div class="seg" id="view">
           ${isMgr ? `
@@ -345,12 +375,16 @@
         </div>
       ` : ''}
       ${isMgr ? `<select class="select sm" id="f-handler" aria-label="Filter by handler"><option value="">All handlers</option><option value="__UNASSIGNED__">Unassigned</option>${(TP.HANDLERS || []).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>` : ''}
-      <select class="select sm" id="f-sla" aria-label="Filter by SLA"><option value="">All SLA</option><option value="breached">Overdue</option><option value="today">Due today</option><option value="risk">At risk (≤ 48h)</option><option value="ok">On track</option></select>
+      <select class="select sm" id="f-sla" aria-label="Filter by SLA"><option value="">All SLA</option><option value="breached">Breached / Overdue</option><option value="today">Due today</option><option value="risk">At risk (≤ 48h)</option><option value="ok">On track</option></select>
       <select class="select sm" id="f-pr" aria-label="Filter by priority"><option value="">All priorities</option>${PO.map(x => `<option>${x}</option>`).join('')}</select>
       <select class="select sm" id="f-ty" aria-label="Filter by claim type"><option value="">All claim types</option>${TP.TYPES.map(x => `<option>${x}</option>`).join('')}</select>
+      <select class="select sm" id="f-loss" aria-label="Filter by loss category"><option value="">All losses</option><option>Death</option><option>Grievous Injury</option><option>Simple Injury</option><option>TP Property Damage</option></select>
       ${isMgr ? `<select class="select sm" id="f-court" aria-label="Filter by court"><option value="">All courts</option>${[...new Set(TP.claims.map(c => c.court).filter(Boolean))].sort().map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>` : ''}
       ${isMgr ? `<select class="select sm" id="f-evt" aria-label="Filter by event"><option value="">All events</option>${(TP.EVENTS || []).map(x => `<option value="${esc(x.id)}">${esc(x.id)}</option>`).join('')}</select>` : ''}
-      <span id="fchips" style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto"></span>
+    </div>
+    <div class="wq-chips-bar" id="wq-chips-bar">
+      <span id="fchips" class="wq-chips-list"><span class="wq-chips-empty">No active filters</span></span>
+      <button type="button" class="btn sm wq-clear-all" id="wq-clear-all" style="display:none">${icon('x', 12)} Clear All</button>
     </div>
   </div>
 
@@ -358,7 +392,8 @@
   <div class="wq-results-container" id="wq-results-container">
     <div class="card table-card wq-table-card">
       <div class="table-wrap wq-table-scroll" id="wq-table-scroll">
-        <table class="t wq-table">
+        <table class="t wq-table wq-table--fixed" id="wq-table">
+          <colgroup id="wq-colgroup"></colgroup>
           <thead id="thead"></thead>
           <tbody id="tbody"></tbody>
         </table>
@@ -369,34 +404,91 @@
   </div>
 </div>`;
 
-        const after = (root) => {
+    const after = (root) => {
       const $ = (s) => root.querySelector(s);
       $('#f-sla').value = st.sla; $('#f-pr').value = st.priority;
+      if ($('#f-ty')) $('#f-ty').value = st.type;
+      if ($('#f-loss')) $('#f-loss').value = st.loss;
       if ($('#f-handler')) $('#f-handler').value = st.handler;
       if ($('#f-court')) $('#f-court').value = st.court;
       if ($('#f-evt')) $('#f-evt').value = st.event;
 
       const drawTabs = () => {
-        $('#tabs').style.display = 'flex';
         const qb = queueBase();
-        const tabs = tabsDef();
-        const all = qb.length;
-        const active = st.stage;
-        $('#tabs').innerHTML = `<button class="tab ${!active ? 'on' : ''}" data-k="" data-f="stage">All <em>${num(all)}</em></button>` + tabs.map(t => `<button class="tab ${active === t.key ? 'on' : ''}" data-k="${t.key}" data-f="${t.f}">${esc(t.label)} <em>${num(t.n)}</em></button>`).join('');
+        const openCnt = qb.filter(c => !isClosedClaim(c)).length;
+        const closedCnt = qb.filter(c => isClosedClaim(c)).length;
+        if ($('#wq-open-cnt')) $('#wq-open-cnt').textContent = num(openCnt);
+        if ($('#wq-closed-cnt')) $('#wq-closed-cnt').textContent = num(closedCnt);
+        if ($('#wq-oc-open')) $('#wq-oc-open').classList.toggle('on', st.openClosed === 'open');
+        if ($('#wq-oc-closed')) $('#wq-oc-closed').classList.toggle('on', st.openClosed === 'closed');
+
+        const activeRows = (st.view === 'tasks' || st.view === 'intimated') ? qb : filtered();
+        const reserveTotal = activeRows.reduce((acc, c) => acc + (Number(c.reserve) || 0), 0);
+        const diaryPending = (TP.tasks || []).filter(t => t.status !== 'Completed').length;
+        const slaScope = qb.filter(c => matchesBaseFilters(c, true));
+        const brCnt = slaScope.filter(c => TP.sla(c, p.slug).state === 'breached').length;
+        const rkCnt = slaScope.filter(c => TP.sla(c, p.slug).state === 'risk').length;
+
+        if ($('#wq-sum-count')) $('#wq-sum-count').textContent = num(activeRows.length);
+        if ($('#wq-sum-reserve')) $('#wq-sum-reserve').textContent = TP.fmtLakh ? TP.fmtLakh(reserveTotal) : ('₹' + reserveTotal.toFixed(1) + ' L');
+        if ($('#wq-sum-diary-cnt')) $('#wq-sum-diary-cnt').textContent = num(diaryPending);
+        if ($('#wq-sum-alerts-cnt')) $('#wq-sum-alerts-cnt').textContent = num(brCnt);
+        if ($('#wq-ind-breached-cnt')) $('#wq-ind-breached-cnt').textContent = num(brCnt);
+        if ($('#wq-ind-risk-cnt')) $('#wq-ind-risk-cnt').textContent = num(rkCnt);
+        if ($('#wq-ind-breached')) $('#wq-ind-breached').classList.toggle('on', st.sla === 'breached');
+        if ($('#wq-ind-risk')) $('#wq-ind-risk').classList.toggle('on', st.sla === 'risk');
+
         const ch = [];
+        if (st.stage) ch.push(['stage', 'Stage: ' + (st.stage === 'Liability' ? 'Liability & Quantum' : st.stage)]);
+        if (st.status) ch.push(['status', 'Status filtered']);
+        if (st.sla) ch.push(['sla', 'SLA: ' + (st.sla === 'breached' ? 'Breached' : st.sla === 'risk' ? 'At Risk' : st.sla === 'today' ? 'Due Today' : 'On Track')]);
+        if (st.priority) ch.push(['priority', 'Priority: ' + st.priority]);
+        if (st.type) ch.push(['type', 'Type: ' + st.type]);
+        if (st.loss) ch.push(['loss', 'Loss: ' + st.loss]);
+        if (st.handler) ch.push(['handler', 'Handler: ' + (st.handler === '__UNASSIGNED__' ? 'Unassigned' : st.handler)]);
+        if (st.court) ch.push(['court', 'Court: ' + st.court]);
+        if (st.event) ch.push(['event', 'Event: ' + st.event]);
+        if (st.text) ch.push(['text', 'Search: "' + st.text + '"']);
         if (st.pending) ch.push(['pending', 'Pending actions']);
         if (st.inv) ch.push(['inv', 'Active investigations']);
         if (st.hearing) ch.push(['hearing', 'Hearings this week']);
         if (st.fatal) ch.push(['fatal', 'Fatal / Priority']);
         if (st.major) ch.push(['major', 'Major Loss ≥ ₹25L']);
         if (st.view === 'unassigned') ch.push(['unassigned', 'Unassigned Only']);
-        $('#fchips').innerHTML = ch.map(c => `<span class="chip lg" style="--c:#2563eb">${c[1]} <a data-x="${c[0]}" style="cursor:pointer">${icon('x', 12)}</a></span>`).join('');
+
+        if ($('#fchips')) {
+          $('#fchips').innerHTML = ch.length
+            ? ch.map(c => `<span class="chip lg" style="--c:#2563eb">${esc(c[1])} <a data-x="${c[0]}" title="Remove filter" style="cursor:pointer">${icon('x', 12)}</a></span>`).join('')
+            : '<span class="wq-chips-empty">No active filters</span>';
+        }
+        if ($('#wq-clear-all')) $('#wq-clear-all').style.display = ch.length ? 'inline-flex' : 'none';
+        if ($('#wq-chips-bar')) $('#wq-chips-bar').classList.toggle('has-chips', ch.length > 0);
+      };
+
+      const applyColSchema = (widths) => {
+        const scrollEl = $('#wq-table-scroll');
+        const tblEl = (scrollEl && scrollEl.querySelector ? scrollEl.querySelector('table') : null) || $('#wq-table');
+        const cgEl = $('#wq-colgroup');
+        if (!widths || !widths.length) {
+          if (cgEl) cgEl.innerHTML = '';
+          if (tblEl) {
+            if (tblEl.classList) tblEl.classList.remove('wq-table--fixed');
+            if (tblEl.style && typeof tblEl.style.removeProperty === 'function') tblEl.style.removeProperty('--wq-tbl-w');
+          }
+          return;
+        }
+        const totalW = widths.reduce((sum, w) => sum + w, 0);
+        if (cgEl) cgEl.innerHTML = widths.map(w => `<col style="width:${w}px">`).join('');
+        if (tblEl) {
+          if (tblEl.classList) tblEl.classList.add('wq-table--fixed');
+          if (tblEl.style && typeof tblEl.style.setProperty === 'function') tblEl.style.setProperty('--wq-tbl-w', totalW + 'px');
+        }
       };
 
       const draw = () => {
         const isIntBucket = st.view === 'intimated';
         const scrollEl = $('#wq-table-scroll');
-        const tblEl = scrollEl && scrollEl.querySelector ? scrollEl.querySelector('table') : null;
+        const tblEl = (scrollEl && scrollEl.querySelector ? scrollEl.querySelector('table') : null) || $('#wq-table');
         const cardEl = root.querySelector ? root.querySelector('.wq-table-card') : null;
         const taskCtrl = $('#wq-task-controls');
         if (scrollEl && scrollEl.classList) scrollEl.classList.toggle('wq-table-scroll--compact', isIntBucket);
@@ -411,8 +503,9 @@
               <button type="button" class="btn sm ${st.taskMode === 'calendar' ? 'primary' : ''}" id="task-view-cal">${icon('calendar', 13)} Calendar View</button>
             `;
           }
+          applyColSchema(st.taskMode === 'list' ? [100, 132, 165, 115, 310, 210, 115, 125] : null);
           $('#thead').innerHTML = st.taskMode === 'list' ? `
-            <tr><th>Task ID</th><th>Claim Ref</th><th>Task Type</th><th>Due Date</th><th>Description / Instruction</th><th>Trigger Rule</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Task ID</th><th>Claim Ref</th><th>Task Type</th><th>Due Date</th><th>Description / Instruction</th><th>Trigger Rule</th><th>Status</th><th class="wq-col-center">Action</th></tr>
           ` : '';
 
           if (st.taskMode === 'calendar') {
@@ -553,7 +646,8 @@
         }
 
         if (st.view === 'intimated') {
-          $('#thead').innerHTML = `<tr><th>Failure Ref</th><th>Channel</th><th>Ingestion Error / Rule Failure</th><th>Date</th><th>Payload Reference</th><th>Action</th></tr>`;
+          applyColSchema([115, 140, 340, 120, 230, 135]);
+          $('#thead').innerHTML = `<tr><th>Failure Ref</th><th>Channel</th><th>Ingestion Error / Rule Failure</th><th>Date</th><th>Payload Reference</th><th class="wq-col-center">Action</th></tr>`;
           $('#tbody').innerHTML = TP.intimatedBucket.map(b => `
             <tr>
               <td class="mono"><b>${b.id}</b></td>
@@ -574,18 +668,19 @@
         const slice = rows.slice((st.page - 1) * st.size, st.page * st.size);
 
         if (isMgr && st.view === 'hold') {
+          applyColSchema([38, 140, 185, 155, 150, 230, 155, 175]);
           $('#thead').innerHTML = `<tr>
-            <th class="wq-col-chk" style="width:36px"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
+            <th class="wq-col-chk"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
             ${th('id', 'Claim', 1)}${th('claimant', 'Claimant', 1)}${th('status', 'Status', 1)}${th('o', 'Handler', 1)}<th>Hold Reason</th><th>Review Date</th><th class="wq-actions-th" style="text-align:right">Actions</th>
           </tr>`;
           $('#tbody').innerHTML = slice.map(c => `
             <tr data-id="${c.slug}" class="${st.sel.has(c.id) ? 'sel' : ''}">
               <td class="wq-col-chk"><input type="checkbox" data-sel="${c.id}" ${st.sel.has(c.id) ? 'checked' : ''}></td>
               <td class="id"><div class="wq-claim-id">${esc(c.id)}</div></td>
-              <td><div style="font-weight:600">${esc(c.claimant)}</div><span class="sub">${esc(c.loss)}</span></td>
+              <td><div class="wq-cell-main" title="${esc(c.claimant)}">${esc(c.claimant)}</div><span class="sub" title="${esc(c.loss)}">${esc(c.loss)}</span></td>
               <td>${TP.statusChip(c.status)}</td>
-              <td>${esc(c.handler || 'Unassigned')}</td>
-              <td>${esc(c.heldReason || c.holdReason || 'Pending review')}</td>
+              <td><div class="wq-cell-ellipsis" title="${esc(c.handler || 'Unassigned')}">${esc(c.handler || 'Unassigned')}</div></td>
+              <td><div class="wq-cell-ellipsis" title="${esc(c.heldReason || c.holdReason || 'Pending review')}">${esc(c.heldReason || c.holdReason || 'Pending review')}</div></td>
               <td class="mono">${c.heldReviewDate ? 'Scheduled: ' + TP.fmtDate(c.heldReviewDate) : esc(c.holdReviewDate || 'Scheduled: Review pending')}</td>
               <td class="wq-actions-cell" style="white-space:nowrap;text-align:right">
                 <button type="button" class="btn sm" data-mgr-release="${c.slug}" style="color:#059669">${icon('check', 12)} Release Hold</button>
@@ -602,18 +697,19 @@
         }
 
         if (isMgr) {
+          applyColSchema([38, 168, 190, 152, 104, 190, 148, 126, 72, 220, 116]);
           $('#thead').innerHTML = `<tr>
-            <th class="wq-col-chk" style="width:36px"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
+            <th class="wq-col-chk"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
             ${th('id', 'Claim', 1)}
             ${th('claimant', 'Claimant', 1)}
             ${th('status', 'Status', 1)}
             ${th('priority', 'Priority', 1)}
             ${th('court', 'Court / Tribunal', 1)}
             ${th('o', 'Handler', 1)}
-            ${th('sla', 'SLA', 1)}
-            ${th('age', 'Age', 1)}
+            ${th('sla', 'SLA', 1, 'wq-col-center')}
+            ${th('age', 'Age', 1, 'wq-col-center')}
             ${th('nextAction', 'Next action', 1)}
-            <th class="wq-actions-th" style="width:104px;text-align:right">Actions</th>
+            <th class="wq-actions-th" style="text-align:right">Actions</th>
           </tr>`;
           $('#tbody').innerHTML = slice.map(c => {
             const na = TP.nextActionOf(c);
@@ -625,13 +721,13 @@
               <td class="id">
                 <div class="wq-claim-id">${esc(c.id)}${c.onHold ? ' <span class="chip amber" style="font-size:10px;padding:1px 6px">Hold</span>' : ''}${c.eventTag ? ` <span class="chip" style="--c:#8b5cf6;font-size:10px;padding:1px 6px">${esc(c.eventTag)}</span>` : ''}</div>
               </td>
-              <td><div style="font-weight:600;color:var(--text)">${esc(c.claimant)}</div>${lossBadge(c)}</td>
+              <td><div class="wq-cell-main" title="${esc(c.claimant)}">${esc(c.claimant)}</div>${lossBadge(c)}</td>
               <td>${TP.statusChip(c.status)}</td>
               <td>${TP.prioChip(c.priority)}</td>
-              <td><div style="font-weight:600">${esc(c.court || '—')}</div><span class="sub">${esc(c.caseNo || c.city || 'Pre-litigation')}</span></td>
-              <td>${c.handler ? esc(c.handler) : '<span class="chip amber" style="font-size:10.5px">Unassigned</span>'}</td>
-              <td>${TP.slaChip(c, p.slug)}</td>
-              <td class="mono">${c.ageDays}d</td>
+              <td><div class="wq-cell-main" title="${esc(c.court || '—')}">${esc(c.court || '—')}</div><span class="sub" title="${esc(c.caseNo || c.city || 'Pre-litigation')}">${esc(c.caseNo || c.city || 'Pre-litigation')}</span></td>
+              <td><div class="wq-cell-ellipsis" title="${esc(c.handler || 'Unassigned')}">${c.handler ? esc(c.handler) : '<span class="chip amber" style="font-size:10.5px">Unassigned</span>'}</div></td>
+              <td class="wq-col-center">${TP.slaChip(c, p.slug)}</td>
+              <td class="mono wq-col-center">${c.ageDays}d</td>
               <td class="wq-next-act-cell"><div class="wq-next-act-txt" title="${esc(na.text)}">${esc(na.text)}</div></td>
               <td class="wq-actions-cell" style="white-space:nowrap;text-align:right">
                 <div style="display:inline-flex;align-items:center;gap:4px">
@@ -652,28 +748,27 @@
           return;
         }
 
-        const colCount = 18 + (st.view === 'team' ? 1 : 0);
+        const colCount = 13 + (st.view === 'team' ? 1 : 0);
+        const claimColWidths = st.view === 'team'
+          ? [38, 138, 166, 204, 164, 168, 124, 116, 128, 74, 118, 224, 140, 116]
+          : [38, 138, 166, 204, 164, 168, 124, 116, 128, 74, 118, 224, 116];
+        applyColSchema(claimColWidths);
 
         $('#thead').innerHTML = `<tr>
-          <th class="wq-col-chk" style="width:36px"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
+          <th class="wq-col-chk"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
           ${th('id', 'Claim Number', 1)}
-          ${th('claimant', 'Claimant Name', 1)}
-          ${th('type', 'Claim Type', 1)}
           ${th('vehicle', 'Vehicle Reg. No.', 1)}
-          ${th('makeModel', 'Vehicle Make &amp; Model', 1)}
+          ${th('claimant', 'Claimant / Insured Name', 1)}
           ${th('stage', 'Claim Stage', 1)}
           ${th('status', 'Claim Status', 1)}
-          ${th('priority', 'Priority', 1)}
-          ${th('court', 'Court / MACT Tribunal', 1)}
-          ${th('accDate', 'Accident / Loss Date', 1)}
-          ${th('regDate', 'Intimation / Reg. Date', 1)}
-          ${th('sla', 'TAT / SLA', 1)}
+          ${th('sla', 'TAT / SLA', 1, 'wq-col-center')}
           ${th('dueDate', 'Due Date', 1)}
-          ${th('age', 'Claim Age', 1)}
-          ${th('reserve', 'Reserve Amount', 1)}
+          ${th('regDate', 'Registration Date', 1)}
+          ${th('age', 'Ageing', 1, 'wq-col-center')}
+          ${th('reserve', 'Reserve Amount', 1, 'wq-col-num')}
           ${th('nextAction', 'Next Action', 1)}
           ${st.view === 'team' ? th('o', 'Assigned To', 1) : ''}
-          <th class="wq-actions-th" style="width:104px;text-align:right">Actions</th>
+          <th class="wq-actions-th" style="text-align:center">Actions</th>
         </tr>`;
 
         $('#tbody').innerHTML = slice.map(c => {
@@ -681,8 +776,8 @@
           const slaInfo = TP.sla(c, p.slug);
           const isOverdueRow = slaInfo.state === 'breached' || na.isOverdue;
           const isRiskRow = !isOverdueRow && (slaInfo.state === 'today' || slaInfo.state === 'risk' || na.isUrgent);
-          const stageLabel = (TP.STATUS[c.status] && TP.STATUS[c.status].stage) || c.stage || '—';
-          const stageColor = stageColorOf(stageLabel === 'Archive' ? 'Closure' : stageLabel);
+          const stageLabel = displayStageOf(c);
+          const stageColor = stageColorOf(stageLabel === 'Liability & Quantum' ? 'Investigation' : stageLabel);
           const makeModel = vehMakeModel(c);
           const regDisplay = c.regDate ? TP.fmtDate(c.regDate) : 'Pending';
           const initDisplay = c.initDate ? TP.fmtDate(c.initDate) : TP.fmtDate(c.accDate);
@@ -696,47 +791,35 @@
               ${isOverdueRow ? '<span class="wq-overdue-tag">Overdue</span>' : ''}
             </td>
             <td>
-              <div style="font-weight:600;color:var(--text)">${esc(c.claimant)}</div>
-              <span class="sub">${c.age ? `${c.age}y` : '—'}${c.gender ? ` · ${esc(c.gender)}` : ''}</span>
+              <div class="mono wq-reg-no wq-cell-ellipsis" title="${esc(c.vehicle || 'Not captured')}">${esc(c.vehicle || 'Not captured')}</div>
+              <span class="sub wq-make-model" title="${esc(makeModel)}">${esc(makeModel)}</span>
             </td>
             <td>
-              ${lossBadge(c)}
-              <span class="sub" style="margin-top:2px">${esc(c.type)}</span>
-            </td>
-            <td>
-              <span class="mono wq-reg-no">${esc(c.vehicle || 'Not captured')}</span>
-            </td>
-            <td>
-              <span class="wq-make-model">${esc(makeModel)}</span>
+              <div class="wq-cell-main" title="${esc(c.claimant)}">${esc(c.claimant)}</div>
+              <span class="sub" title="${esc(c.insured || 'Third Party')} · ${esc(c.loss || c.type)}">${esc(c.insured || 'Third Party')} · ${esc(c.loss || c.type)}</span>
             </td>
             <td>
               <span class="chip dot" style="--c:${stageColor}">${esc(stageLabel)}</span>
             </td>
             <td>${TP.statusChip(c.status)}</td>
-            <td>${TP.prioChip(c.priority)}</td>
-            <td>
-              <div style="font-weight:600;color:var(--text)">${esc(c.court || '—')}</div>
-              ${c.caseNo ? `<span class="sub mono" style="font-size:11px">${esc(c.caseNo)}</span>` : `<span class="sub" style="font-size:11px">Pre-litigation</span>`}
-            </td>
-            <td class="mono">${TP.fmtDate(c.accDate)}</td>
-            <td>
-              <div class="mono" style="font-weight:600;color:var(--text)">${c.regDate ? esc(regDisplay) : '<span style="color:var(--muted);font-weight:500">Reg. Pending</span>'}</div>
-              <span class="sub mono" style="font-size:11px">Int: ${esc(initDisplay)}</span>
-            </td>
-            <td>${TP.slaChip(c, p.slug)}</td>
+            <td class="wq-col-center">${TP.slaChip(c, p.slug)}</td>
             <td>
               <div class="mono wq-due-val" style="color:${dueColor};font-weight:${isOverdueRow || isRiskRow ? '700' : '600'}">
                 ${esc(na.due)}
               </div>
             </td>
-            <td class="mono" style="font-weight:600;color:${c.ageDays > 180 ? '#d97706' : 'var(--text)'}">${c.ageDays}d</td>
-            <td class="mono" style="font-weight:700;color:${TP.fmtReserve(c) === 'Not set' ? 'var(--muted)' : 'var(--text)'}">${TP.fmtReserve(c)}</td>
+            <td>
+              <div class="mono wq-cell-ellipsis" style="font-weight:600;color:var(--text)">${c.regDate ? esc(regDisplay) : '<span style="color:var(--muted);font-weight:500">Reg. Pending</span>'}</div>
+              <span class="sub mono" style="font-size:11px">Int: ${esc(initDisplay)}</span>
+            </td>
+            <td class="mono wq-col-center" style="font-weight:600;color:${c.ageDays > 180 ? '#d97706' : 'var(--text)'}">${c.ageDays}d</td>
+            <td class="mono wq-col-num" style="font-weight:700;color:${TP.fmtReserve(c) === 'Not set' ? 'var(--muted)' : 'var(--text)'}">${TP.fmtReserve(c)}</td>
             <td class="wq-next-act-cell">
               <div class="wq-next-act-txt" title="${esc(na.text)}">${esc(na.text)}</div>
             </td>
-            ${st.view === 'team' ? `<td>${esc(TP.ownerOf(c, p))}</td>` : ''}
-            <td class="wq-actions-cell" style="white-space:nowrap;text-align:right">
-              <div style="display:inline-flex;align-items:center;gap:4px">
+            ${st.view === 'team' ? `<td><div class="wq-cell-ellipsis" title="${esc(TP.ownerOf(c, p))}">${esc(TP.ownerOf(c, p))}</div></td>` : ''}
+            <td class="wq-actions-cell" style="white-space:nowrap;text-align:center">
+              <div style="display:inline-flex;align-items:center;justify-content:center;gap:4px">
                 <button type="button" class="icon-btn wq-action-btn wq-view-btn" data-act="view-claim" data-id="${c.slug}" title="View Claim Summary" aria-label="View Claim Summary">
                   ${icon('eye', 14)}
                 </button>
@@ -761,34 +844,70 @@
       draw();
 
       /* events */
-      $('#tabs').addEventListener('click', e => {
-        const b = e.target.closest('.tab');
+      const ocTabs = $('#wq-oc-tabs');
+      if (ocTabs) ocTabs.addEventListener('click', e => {
+        const b = e.target.closest('[data-oc]');
         if (!b) return;
-        st.status = '';
-        st.stage = b.dataset.k || '';
+        st.openClosed = b.dataset.oc === 'closed' ? 'closed' : 'open';
         st.page = 1;
         if (st.view === 'tasks' || st.view === 'intimated') {
           st.view = isMgr ? 'team' : 'my';
           const vw = $('#view');
-          if (vw) {
-            vw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === st.view));
-          }
+          if (vw) vw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === st.view));
         }
         draw();
+      });
+      if ($('#wq-sum-diary')) $('#wq-sum-diary').addEventListener('click', () => {
+        st.view = 'tasks'; st.page = 1;
+        const vw = $('#view');
+        if (vw) vw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === 'tasks'));
+        draw();
+      });
+      const toggleSlaQuick = (val) => {
+        st.sla = st.sla === val ? '' : val;
+        if ($('#f-sla')) $('#f-sla').value = st.sla;
+        st.page = 1; draw();
+      };
+      if ($('#wq-sum-alerts')) $('#wq-sum-alerts').addEventListener('click', () => toggleSlaQuick('breached'));
+      if ($('#wq-ind-breached')) $('#wq-ind-breached').addEventListener('click', () => toggleSlaQuick('breached'));
+      if ($('#wq-ind-risk')) $('#wq-ind-risk').addEventListener('click', () => toggleSlaQuick('risk'));
+      if ($('#wq-clear-all')) $('#wq-clear-all').addEventListener('click', () => {
+        st.status = ''; st.stage = ''; st.sla = ''; st.priority = ''; st.type = ''; st.loss = '';
+        st.handler = ''; st.court = ''; st.event = ''; st.text = '';
+        st.fatal = false; st.major = false; st.pending = false; st.inv = false; st.hearing = '';
+        if (st.view === 'unassigned') st.view = isMgr ? 'team' : 'my';
+        $('#qs').value = ''; $('#f-sla').value = ''; $('#f-pr').value = '';
+        if ($('#f-ty')) $('#f-ty').value = '';
+        if ($('#f-loss')) $('#f-loss').value = '';
+        if ($('#f-handler')) $('#f-handler').value = '';
+        if ($('#f-court')) $('#f-court').value = '';
+        if ($('#f-evt')) $('#f-evt').value = '';
+        st.page = 1; draw();
       });
       $('#fchips').addEventListener('click', e => {
         const x = e.target.closest('[data-x]');
         if (!x) return;
         const k = x.dataset.x;
-        if (k === 'hearing') st.hearing = '';
+        if (k === 'hearing' || k === 'stage' || k === 'status' || k === 'sla' || k === 'priority' || k === 'type' || k === 'loss' || k === 'handler' || k === 'court' || k === 'event' || k === 'text') {
+          st[k] = '';
+          if (k === 'sla' && $('#f-sla')) $('#f-sla').value = '';
+          if (k === 'priority' && $('#f-pr')) $('#f-pr').value = '';
+          if (k === 'type' && $('#f-ty')) $('#f-ty').value = '';
+          if (k === 'loss' && $('#f-loss')) $('#f-loss').value = '';
+          if (k === 'handler' && $('#f-handler')) $('#f-handler').value = '';
+          if (k === 'court' && $('#f-court')) $('#f-court').value = '';
+          if (k === 'event' && $('#f-evt')) $('#f-evt').value = '';
+          if (k === 'text' && $('#qs')) $('#qs').value = '';
+        }
         else if (k === 'unassigned') st.view = isMgr ? 'team' : 'my';
         else st[k] = false;
-        draw();
+        st.page = 1; draw();
       });
       $('#qs').addEventListener('input', e => { st.text = e.target.value.trim(); st.page = 1; draw(); });
       $('#f-sla').addEventListener('change', e => { st.sla = e.target.value; st.page = 1; draw(); });
       $('#f-pr').addEventListener('change', e => { st.priority = e.target.value; st.page = 1; draw(); });
       $('#f-ty').addEventListener('change', e => { st.type = e.target.value; st.page = 1; draw(); });
+      if ($('#f-loss')) $('#f-loss').addEventListener('change', e => { st.loss = e.target.value; st.page = 1; draw(); });
       if ($('#f-handler')) $('#f-handler').addEventListener('change', e => { st.handler = e.target.value; st.page = 1; draw(); });
       if ($('#f-court')) $('#f-court').addEventListener('change', e => { st.court = e.target.value; st.page = 1; draw(); });
       if ($('#f-evt')) $('#f-evt').addEventListener('change', e => { st.event = e.target.value; st.page = 1; draw(); });
@@ -929,9 +1048,9 @@
 
               <div class="ra-list-box" id="rw-emp-list" role="radiogroup" aria-label="Select employee to assign">
                 ${TP.EMPLOYEES.map(emp => {
-                  const isCurrent = c.handler && emp.name.toLowerCase() === currentAssigneeName.toLowerCase();
-                  const online = isEmployeeOnline(emp);
-                  return `
+          const isCurrent = c.handler && emp.name.toLowerCase() === currentAssigneeName.toLowerCase();
+          const online = isEmployeeOnline(emp);
+          return `
                     <label class="ra-emp-row" data-emp-id="${esc(emp.id)}" data-emp-name="${esc(emp.name.toLowerCase())}">
                       <input type="radio" class="ra-radio" name="rw-emp-radio" value="${esc(emp.id)}">
                       <span class="ra-avatar-wrap">
@@ -944,7 +1063,7 @@
                       </span>
                       <span class="ra-emp-tasks">${num(emp.activeClaims)} assigned tasks</span>
                     </label>`;
-                }).join('')}
+        }).join('')}
                 <label class="ra-emp-row ra-unassign-row" data-emp-id="__UNASSIGN__" data-emp-name="unassign">
                   <input type="radio" class="ra-radio" name="rw-emp-radio" value="__UNASSIGN__">
                   <span class="ra-avatar-wrap">

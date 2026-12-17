@@ -70,10 +70,14 @@
       || TP_PROFILE_ROLES.find(r => r.id === 'claims_handler');
     const displayEmail = (p.user && p.user.email) || `${(p.user && p.user.name ? p.user.name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') : p.slug)}@smartclaims.com`;
 
+    const isIntNav = view === 'queue' && stage === 'intimation';
+    const isValNav = view === 'queue' && stage === 'validation';
     const isInvNav = view === 'queue' && stage === 'investigation';
-    const isLiabNav = view === 'queue' && (statusQ.includes('liability_assessment') || statusQ.includes('quantum_assessment'));
+    const isLiabNav = view === 'queue' && (stage === 'liability' || statusQ.includes('liability_assessment') || statusQ.includes('quantum_assessment'));
+    const isLegalQueueNav = view === 'queue' && stage === 'legal';
     const isSettleNav = view === 'queue' && stage === 'settlement';
-    const isBaseQueue = view === 'queue' && !isInvNav && !isLiabNav && !isSettleNav;
+    const isClosureNav = view === 'queue' && stage === 'closure';
+    const isBaseQueue = view === 'queue' && !isIntNav && !isValNav && !isInvNav && !isLiabNav && !isLegalQueueNav && !isSettleNav && !isClosureNav;
 
     const showReports = typeof TP.reportsOf === 'function'
       ? TP.reportsOf(p).length > 0
@@ -140,6 +144,20 @@
           active: view === 'claims' || view === 'claim'
         },
         {
+          id: 'intimation',
+          label: 'Intimation',
+          icon: 'inbox',
+          href: `#/p/${p.slug}/queue?stage=Intimation`,
+          active: isIntNav
+        },
+        {
+          id: 'validation',
+          label: 'Validation',
+          icon: 'shieldCheck',
+          href: `#/p/${p.slug}/queue?stage=Validation`,
+          active: isValNav
+        },
+        {
           id: 'investigation',
           label: 'Investigation',
           icon: 'search',
@@ -150,22 +168,29 @@
           id: 'liability-quantum',
           label: 'Liability & Quantum',
           icon: 'scale',
-          href: `#/p/${p.slug}/queue?status=liability_assessment,quantum_assessment`,
+          href: `#/p/${p.slug}/queue?stage=Liability`,
           active: isLiabNav
         },
         {
           id: 'legal',
           label: 'Legal & Litigation',
           icon: 'gavel',
-          href: `#/p/${p.slug}/legal`,
-          active: view === 'legal'
+          href: `#/p/${p.slug}/queue?stage=Legal`,
+          active: isLegalQueueNav || view === 'legal'
         },
         {
           id: 'settlement',
           label: 'Settlement',
-          icon: 'checkCircle',
+          icon: 'banknote',
           href: `#/p/${p.slug}/queue?stage=Settlement`,
           active: isSettleNav
+        },
+        {
+          id: 'closure',
+          label: 'Closure',
+          icon: 'checkCircle',
+          href: `#/p/${p.slug}/queue?stage=Closure`,
+          active: isClosureNav
         },
         ...(showReports ? [{
           id: 'reports',
