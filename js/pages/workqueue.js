@@ -1,5 +1,5 @@
 /* ============================================================
-   Work Queue / Claims Search
+   Work Queue
    ============================================================ */
 (function () {
   'use strict';
@@ -198,8 +198,7 @@
     };
   };
 
-  TP.pages.queue = (p, q, opts) => {
-    opts = opts || {};
+  TP.pages.queue = (p, q) => {
     const isMgr = p.slug === 'claims_manager';
     const isManagerOrLead = isMgr;
     const defaultView = q.view || (isManagerOrLead ? 'team' : 'my');
@@ -219,7 +218,7 @@
       inv: q.inv === '1',
       hearing: q.hearing || '',
       openClosed: q.closed === '1' ? 'closed' : 'open',
-      view: opts.all ? (isManagerOrLead ? 'team' : 'my') : defaultView,
+      view: defaultView,
       text: '',
       sort: { k: 'sla', dir: 1 },
       page: 1,
@@ -236,7 +235,7 @@
       const sg = (TP.STATUS[c.status] && TP.STATUS[c.status].stage) || c.stage || '—';
       return sg === 'Archive' ? 'Closure' : sg;
     };
-    const base = () => opts.all ? TP.claims : TP.scopeOf(p);
+    const base = () => TP.scopeOf(p);
     const queueBase = () => {
       const b = base();
       if (st.view === 'unassigned') return b.filter(c => !c.handler && !isClosedClaim(c));
@@ -245,7 +244,7 @@
       if (st.view === 'tasks' || st.view === 'intimated') return isMgr ? b : b.filter(c => TP.ownerOf(c, p) === p.user.name);
       return b;
     };
-    const hasMine = !opts.all && p.slug !== 'claimant';
+    const hasMine = p.slug !== 'claimant';
     const isHandlerOrMgr = p.slug === 'claims_handler' || p.slug === 'claims_manager';
 
     const matchesBaseFilters = (c, skipSla) => {
@@ -912,7 +911,7 @@
       if ($('#f-court')) $('#f-court').addEventListener('change', e => { st.court = e.target.value; st.page = 1; draw(); });
       if ($('#f-evt')) $('#f-evt').addEventListener('change', e => { st.event = e.target.value; st.page = 1; draw(); });
       const vw = $('#view'); if (vw) vw.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.view = b.dataset.v; vw.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); st.page = 1; draw(); });
-      const exp = $('#exp'); if (exp) exp.addEventListener('click', () => { TP.exportCSV(filtered(), (opts.all ? 'claims' : p.slug + '-queue'), p.slug); TP.toast('Exported ' + filtered().length + ' claims to CSV', 'download'); });
+      const exp = $('#exp'); if (exp) exp.addEventListener('click', () => { TP.exportCSV(filtered(), p.slug + '-queue', p.slug); TP.toast('Exported ' + filtered().length + ' claims to CSV', 'download'); });
 
       $('#thead').addEventListener('click', e => {
         const s = e.target.closest('[data-sort]'); if (s) { const k = s.dataset.sort; st.sort = { k, dir: st.sort.k === k ? -st.sort.dir : 1 }; draw(); return; }

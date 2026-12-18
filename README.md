@@ -3,7 +3,7 @@
 Static, no-build front-end (plain HTML/CSS/JS). Just open `index.html` in a browser (or `npx serve .`).
 
 ## Flow
-`#/` Persona hub → pick a profile → `#/p/<persona>` dashboard → Work Queue, Claims Search, Requirements, Legal Workbench, Reports → Claim 360° view.
+`#/` Persona hub → pick a profile → `#/p/<persona>` dashboard → Work Queue, Requirements, Legal Workbench, Reports → Claim 360° view.
 
 ## Structure
 - `js/data/capabilities.js` – 312 requirements generated from Motor_TP_Claims_Requirement_Catalogue_V2.0.xlsx

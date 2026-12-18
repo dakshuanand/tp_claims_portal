@@ -3,7 +3,6 @@
      #/                              redirects to Claims Handler Dashboard
      #/p/<slug>                      dashboard
      #/p/<slug>/queue[?status=..]    work queue
-     #/p/<slug>/claims               claims search
      #/p/<slug>/capabilities         requirement catalogue
      #/p/<slug>/reports              reports & MIS
      #/p/<slug>/claim/<IN2025-00001> claim detail
@@ -83,12 +82,6 @@
       view = 'queue';
       title = p.slug === 'claimant' ? 'My Claims' : (p.slug === 'claims_manager' ? 'Team Work Queue' : 'Work Queue');
       opts = { sub: p.slug === 'claimant' ? 'Track the status of your claims.' : 'Manage your claims and team priorities with SLA tracking.' };
-    }
-    else if (sub === 'claims') {
-      page = TP.pages.queue(p, q, { all: true });
-      view = 'claims';
-      title = 'Claims Search';
-      opts = { sub: 'Search every Motor TP claim across the portfolio.' };
     }
     else if (sub === 'reports') {
       page = TP.pages.reports(p);

@@ -97,7 +97,7 @@
 
       navItems = [
         { id: 'dashboard', label: 'Dashboard', icon: 'grid', href: `#/p/${p.slug}`, active: view === 'dashboard' },
-        { id: 'queue', label: 'Team Work Queue', icon: 'clipboard', href: `#/p/${p.slug}/queue`, badge: unassignedCount + onHoldCount, active: view === 'queue' || view === 'claims' },
+        { id: 'queue', label: 'Team Work Queue', icon: 'clipboard', href: `#/p/${p.slug}/queue`, badge: unassignedCount + onHoldCount, active: view === 'queue' },
         { id: 'allocation', label: 'Allocation & Routing', icon: 'sliders', href: `#/p/${p.slug}/allocation`, badge: unassignedCount, active: view === 'allocation' },
         { id: 'approvals', label: 'Approvals', icon: 'shieldCheck', href: `#/p/${p.slug}/approvals`, badge: pendingAppCount, active: view === 'approvals' },
         { id: 'sla', label: 'SLA & TAT', icon: 'clock', href: `#/p/${p.slug}/sla`, badge: breachedCount, active: view === 'sla' },
@@ -136,13 +136,6 @@
           cls: 'nav-new-claim',
           active: view === 'intimation'
         }] : []),
-        {
-          id: 'claims',
-          label: 'All Claims',
-          icon: 'folder',
-          href: `#/p/${p.slug}/claims`,
-          active: view === 'claims' || view === 'claim'
-        },
         {
           id: 'intimation',
           label: 'Intimation',
@@ -206,8 +199,7 @@
         ? TP.roleNavItems(p, view, q, qn, isDemo)
         : [
             { id: 'dashboard', label: 'Workspace', icon: 'grid', href: `#/p/${p.slug}`, active: view === 'dashboard' },
-            { id: 'queue', label: 'Work Queue', icon: 'clipboard', href: `#/p/${p.slug}/queue`, badge: qn, active: view === 'queue' },
-            { id: 'claims', label: 'All Claims', icon: 'folder', href: `#/p/${p.slug}/claims`, active: view === 'claims' || view === 'claim' }
+            { id: 'queue', label: 'Work Queue', icon: 'clipboard', href: `#/p/${p.slug}/queue`, badge: qn, active: view === 'queue' }
           ];
     }
 

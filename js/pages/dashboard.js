@@ -538,7 +538,7 @@
 
       const perfKpis = [
         { id: 'cc-perf-handled', label: 'Claims Handled', value: num(pool.length), icon: 'briefcase', tone: 'blue', href: `#/p/${p.slug}/queue?view=my` },
-        { id: 'cc-perf-closed', label: 'Claims Closed', value: num(myClosed.length), icon: 'checkCircle', tone: 'green', href: `#/p/${p.slug}/claims` },
+        { id: 'cc-perf-closed', label: 'Claims Closed', value: num(myClosed.length), icon: 'checkCircle', tone: 'green', href: `#/p/${p.slug}/queue?view=my&closed=1` },
         { id: 'cc-perf-pending', label: 'Pending Claims', value: num(myPending.length), icon: 'clock', tone: 'orange', href: `#/p/${p.slug}/queue?view=my` },
         { id: 'cc-perf-sla', label: 'SLA Adherence', value: `${slaAdhPct}%`, icon: 'shieldCheck', tone: 'teal', href: `#/p/${p.slug}/queue?view=my` },
         { id: 'cc-perf-tat', label: 'Average Resolution Time', value: `${avgResDays}d`, icon: 'activity', tone: 'purple', href: `#/p/${p.slug}/queue?view=my` }

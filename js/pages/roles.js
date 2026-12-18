@@ -677,7 +677,7 @@
             ${renderTableCard({
               id: 'mis-samp',
               scrollCls: 'rp-table-scroll--split',
-              toolbarHtml: `<h3>Portfolio Inspection Register</h3><a class="cc-view-all" href="#/p/${p.slug}/claims">Open All Claims ${icon('arrowRight', 13)}</a>`,
+              toolbarHtml: `<h3>Portfolio Inspection Register</h3>`,
               cols: ['Claim', 'Claimant', 'Loss Type', 'Status', 'Reserve', 'Inspect'],
               allRows: sampFiltered,
               page: sampPage,
@@ -1208,13 +1208,6 @@
     if (!['mis', 'admin'].includes(slug)) {
       push('queue', 'Work Queue', 'clipboard', 'queue', qn);
     }
-    items.push({
-      id: 'claims',
-      label: 'All Claims',
-      icon: 'folder',
-      href: `#/p/${slug}/claims`,
-      active: view === 'claims' || view === 'claim'
-    });
     if (slug === 'mis') {
       push('legal', 'Legal Workbench', 'gavel', 'legal');
     }

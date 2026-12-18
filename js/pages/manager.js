@@ -322,7 +322,7 @@
     const renderOverallView = () => {
       const teamKpis = [
         { label: 'Team Open Claims', val: num(openClaims.length), icon: 'briefcase', tone: 'blue', href: `#/p/${p.slug}/queue?view=team` },
-        { label: 'Claims Closed', val: num(closedClaims.length), icon: 'checkCircle', tone: 'green', href: `#/p/${p.slug}/claims` },
+        { label: 'Claims Closed', val: num(closedClaims.length), icon: 'checkCircle', tone: 'green', href: `#/p/${p.slug}/queue?view=team&closed=1` },
         { label: 'Team SLA Adherence', val: `${teamSlaAdh}%`, icon: 'shieldCheck', tone: 'teal', href: `#/p/${p.slug}/sla` },
         { label: 'Overdue Claims', val: num(breached.length), icon: 'alert', tone: 'red', href: `#/p/${p.slug}/queue?view=team&sla=breached` },
         { label: 'Pending Approvals', val: num(approvals.length), icon: 'flag', tone: 'purple', href: `#/p/${p.slug}/approvals` }
