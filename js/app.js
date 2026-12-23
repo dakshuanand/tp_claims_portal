@@ -118,7 +118,9 @@
     root.innerHTML = TP.shell(p, view, title, page.html, opts);
     document.title = p.name + ' · ' + (title || 'Dashboard') + ' – Motor TP Claims';
     window.scrollTo(0, 0);
-    page.after(document.getElementById('view'));
+    const viewEl = document.getElementById('view');
+    if (viewEl) viewEl.scrollTop = 0;
+    page.after(viewEl);
   };
 
   window.addEventListener('hashchange', TP.route);

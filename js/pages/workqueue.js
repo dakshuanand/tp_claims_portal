@@ -8,18 +8,7 @@
   TP.pages = TP.pages || {};
   const PO = ['Critical', 'High', 'Medium', 'Low'];
   const TEAM = ['Arjun Das', 'Nisha Ahmed', 'Kiran Rao'];
-  const VEH_COMMERCIAL = ['Tata 407 LPT', 'Ashok Leyland Dost+', 'Eicher Pro 2049', 'Mahindra Bolero Pik-Up', 'Tata Ace Gold'];
-  const VEH_BUS_TOURS = ['Ashok Leyland Lynx', 'Force Traveller 3350', 'Tata Starbus Urban', 'BharatBenz 1017 Coach'];
-  const VEH_CAR_CAB = ['Maruti Suzuki Dzire VXi', 'Hyundai Creta 1.5 SX', 'Maruti Suzuki Swift VXi', 'Toyota Innova Crysta'];
-  const vehMakeModel = (c) => {
-    if (!c) return '—';
-    if (c.makeModel) return c.makeModel;
-    const h = TP.hash ? TP.hash(c.id || c.slug || '') : (c.n || 0);
-    const ins = String(c.insured || '').toLowerCase();
-    if (/transport|logistic|carrier|roadline|cargo|freight|builder/.test(ins)) return VEH_COMMERCIAL[h % VEH_COMMERCIAL.length];
-    if (/travel|tour|bus/.test(ins)) return VEH_BUS_TOURS[h % VEH_BUS_TOURS.length];
-    return VEH_CAR_CAB[h % VEH_CAR_CAB.length];
-  };
+  const vehMakeModel = (c) => TP.makeModelOf ? TP.makeModelOf(c) : '—';
   const stageColorOf = (stage) => {
     const m = (TP.STAGES || []).find(s => s.key === stage);
     return m ? m.color : '#64748b';
@@ -300,7 +289,7 @@
           const idx = TP.STAGES.findIndex(s => s.key === sg);
           return idx === -1 ? 99 : idx;
         },
-        status: c => so.indexOf(c.status),
+        status: c => TP.claimWorkflowStatusOf ? TP.claimWorkflowStatusOf(c).label.toLowerCase() : so.indexOf(c.status),
         priority: c => PO.indexOf(c.priority),
         court: c => (c.court || c.city || '').toLowerCase(),
         accDate: c => c.accDate ? new Date(c.accDate).getTime() : 0,
@@ -677,7 +666,7 @@
               <td class="wq-col-chk"><input type="checkbox" data-sel="${c.id}" ${st.sel.has(c.id) ? 'checked' : ''}></td>
               <td class="id"><div class="wq-claim-id">${esc(c.id)}</div></td>
               <td><div class="wq-cell-main" title="${esc(c.claimant)}">${esc(c.claimant)}</div><span class="sub" title="${esc(c.loss)}">${esc(c.loss)}</span></td>
-              <td>${TP.statusChip(c.status)}</td>
+              <td>${TP.claimStatusChip(c)}</td>
               <td><div class="wq-cell-ellipsis" title="${esc(c.handler || 'Unassigned')}">${esc(c.handler || 'Unassigned')}</div></td>
               <td><div class="wq-cell-ellipsis" title="${esc(c.heldReason || c.holdReason || 'Pending review')}">${esc(c.heldReason || c.holdReason || 'Pending review')}</div></td>
               <td class="mono">${c.heldReviewDate ? 'Scheduled: ' + TP.fmtDate(c.heldReviewDate) : esc(c.holdReviewDate || 'Scheduled: Review pending')}</td>
@@ -696,7 +685,7 @@
         }
 
         if (isMgr) {
-          applyColSchema([38, 168, 190, 152, 104, 190, 148, 126, 72, 220, 116]);
+          applyColSchema([38, 152, 176, 124, 96, 172, 136, 116, 66, 198, 162, 136, 108, 108]);
           $('#thead').innerHTML = `<tr>
             <th class="wq-col-chk"><input type="checkbox" id="all" aria-label="Select all claims on page" ${slice.length && slice.every(c => st.sel.has(c.id)) ? 'checked' : ''}></th>
             ${th('id', 'Claim', 1)}
@@ -708,26 +697,35 @@
             ${th('sla', 'SLA', 1, 'wq-col-center')}
             ${th('age', 'Age', 1, 'wq-col-center')}
             ${th('nextAction', 'Next action', 1)}
+            ${th('makeModel', 'Make / Model', 1)}
+            ${th('type', 'Loss Type', 1)}
+            ${th('accDate', 'Loss Date', 1)}
             <th class="wq-actions-th" style="text-align:right">Actions</th>
           </tr>`;
           $('#tbody').innerHTML = slice.map(c => {
             const na = TP.nextActionOf(c);
             const slaInfo = TP.sla(c, p.slug);
             const isOverdueRow = slaInfo.state === 'breached' || na.isOverdue;
+            const makeModel = vehMakeModel(c);
+            const lossLabel = c.loss || c.type || '—';
+            const lossDateDisplay = TP.fmtDate(c.accDate);
             const rowCls = [st.sel.has(c.id) ? 'sel' : '', isOverdueRow ? 'wq-row-overdue' : ''].filter(Boolean).join(' ');
             return `<tr data-id="${c.slug}" class="${rowCls}">
               <td class="wq-col-chk"><input type="checkbox" data-sel="${c.id}" aria-label="Select claim ${esc(c.id)}" ${st.sel.has(c.id) ? 'checked' : ''}></td>
               <td class="id">
                 <div class="wq-claim-id">${esc(c.id)}${c.onHold ? ' <span class="chip amber" style="font-size:10px;padding:1px 6px">Hold</span>' : ''}${c.eventTag ? ` <span class="chip" style="--c:#8b5cf6;font-size:10px;padding:1px 6px">${esc(c.eventTag)}</span>` : ''}</div>
               </td>
-              <td><div class="wq-cell-main" title="${esc(c.claimant)}">${esc(c.claimant)}</div>${lossBadge(c)}</td>
-              <td>${TP.statusChip(c.status)}</td>
+              <td><div class="wq-cell-main" title="${esc(c.claimant)}">${esc(c.claimant)}</div><span class="sub" title="${esc(c.insured || 'Third Party')}">${esc(c.insured || 'Third Party')}</span></td>
+              <td>${TP.claimStatusChip(c)}</td>
               <td>${TP.prioChip(c.priority)}</td>
               <td><div class="wq-cell-main" title="${esc(c.court || '—')}">${esc(c.court || '—')}</div><span class="sub" title="${esc(c.caseNo || c.city || 'Pre-litigation')}">${esc(c.caseNo || c.city || 'Pre-litigation')}</span></td>
               <td><div class="wq-cell-ellipsis" title="${esc(c.handler || 'Unassigned')}">${c.handler ? esc(c.handler) : '<span class="chip amber" style="font-size:10.5px">Unassigned</span>'}</div></td>
               <td class="wq-col-center">${TP.slaChip(c, p.slug)}</td>
               <td class="mono wq-col-center">${c.ageDays}d</td>
               <td class="wq-next-act-cell"><div class="wq-next-act-txt" title="${esc(na.text)}">${esc(na.text)}</div></td>
+              <td><div class="wq-cell-ellipsis" title="${esc(makeModel)}">${esc(makeModel)}</div></td>
+              <td><div class="wq-cell-ellipsis" title="${esc(lossLabel)}">${esc(lossLabel)}</div></td>
+              <td class="mono">${esc(lossDateDisplay)}</td>
               <td class="wq-actions-cell" style="white-space:nowrap;text-align:right">
                 <div style="display:inline-flex;align-items:center;gap:4px">
                   <button type="button" class="icon-btn wq-action-btn wq-view-btn" data-act="view-claim" data-id="${c.slug}" title="View Claim Summary">${icon('eye', 14)}</button>
@@ -736,7 +734,7 @@
                 </div>
               </td>
             </tr>`;
-          }).join('') || `<tr><td colspan="11"><div class="empty">${icon('inbox', 30)}<p style="margin-top:8px">No claims match these filters</p></div></td></tr>`;
+          }).join('') || `<tr><td colspan="14"><div class="empty">${icon('inbox', 30)}<p style="margin-top:8px">No claims match these filters</p></div></td></tr>`;
 
           const pg = []; for (let i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - st.page) <= 1) pg.push(i); else if (pg[pg.length - 1] !== '…') pg.push('…');
           $('#pager').innerHTML = `<span>Showing <b>${rows.length ? (st.page - 1) * st.size + 1 : 0}–${Math.min(rows.length, st.page * st.size)}</b> of <b>${num(rows.length)}</b> claims</span>
@@ -747,10 +745,15 @@
           return;
         }
 
-        const colCount = 13 + (st.view === 'team' ? 1 : 0);
-        const claimColWidths = st.view === 'team'
-          ? [38, 138, 166, 204, 164, 168, 124, 116, 128, 74, 118, 224, 140, 116]
-          : [38, 138, 166, 204, 164, 168, 124, 116, 128, 74, 118, 224, 116];
+        const showStageCol = !st.stage;
+        const colCount = 15 + (showStageCol ? 1 : 0) + (st.view === 'team' ? 1 : 0);
+        const claimColWidths = showStageCol
+          ? (st.view === 'team'
+            ? [38, 138, 132, 188, 146, 124, 116, 112, 122, 68, 110, 210, 168, 142, 112, 134, 108]
+            : [38, 138, 132, 188, 146, 124, 116, 112, 122, 68, 110, 210, 168, 142, 112, 108])
+          : (st.view === 'team'
+            ? [38, 142, 136, 196, 124, 116, 112, 124, 70, 112, 220, 172, 146, 114, 136, 108]
+            : [38, 142, 136, 196, 124, 116, 112, 124, 70, 112, 220, 172, 146, 114, 108]);
         applyColSchema(claimColWidths);
 
         $('#thead').innerHTML = `<tr>
@@ -758,7 +761,7 @@
           ${th('id', 'Claim Number', 1)}
           ${th('vehicle', 'Vehicle Reg. No.', 1)}
           ${th('claimant', 'Claimant / Insured Name', 1)}
-          ${th('stage', 'Claim Stage', 1)}
+          ${showStageCol ? th('stage', 'Claim Stage', 1) : ''}
           ${th('status', 'Claim Status', 1)}
           ${th('sla', 'TAT / SLA', 1, 'wq-col-center')}
           ${th('dueDate', 'Due Date', 1)}
@@ -766,6 +769,9 @@
           ${th('age', 'Ageing', 1, 'wq-col-center')}
           ${th('reserve', 'Reserve Amount', 1, 'wq-col-num')}
           ${th('nextAction', 'Next Action', 1)}
+          ${th('makeModel', 'Make / Model', 1)}
+          ${th('type', 'Loss Type', 1)}
+          ${th('accDate', 'Loss Date', 1)}
           ${st.view === 'team' ? th('o', 'Assigned To', 1) : ''}
           <th class="wq-actions-th" style="text-align:center">Actions</th>
         </tr>`;
@@ -775,9 +781,11 @@
           const slaInfo = TP.sla(c, p.slug);
           const isOverdueRow = slaInfo.state === 'breached' || na.isOverdue;
           const isRiskRow = !isOverdueRow && (slaInfo.state === 'today' || slaInfo.state === 'risk' || na.isUrgent);
-          const stageLabel = displayStageOf(c);
-          const stageColor = stageColorOf(stageLabel === 'Liability & Quantum' ? 'Investigation' : stageLabel);
+          const stageLabel = showStageCol ? displayStageOf(c) : '';
+          const stageColor = showStageCol ? stageColorOf(stageLabel === 'Liability & Quantum' ? 'Investigation' : stageLabel) : '';
           const makeModel = vehMakeModel(c);
+          const lossLabel = c.loss || c.type || '—';
+          const lossDateDisplay = TP.fmtDate(c.accDate);
           const regDisplay = c.regDate ? TP.fmtDate(c.regDate) : 'Pending';
           const initDisplay = c.initDate ? TP.fmtDate(c.initDate) : TP.fmtDate(c.accDate);
           const dueColor = isOverdueRow ? '#ef4444' : isRiskRow ? '#d97706' : 'var(--text)';
@@ -791,16 +799,13 @@
             </td>
             <td>
               <div class="mono wq-reg-no wq-cell-ellipsis" title="${esc(c.vehicle || 'Not captured')}">${esc(c.vehicle || 'Not captured')}</div>
-              <span class="sub wq-make-model" title="${esc(makeModel)}">${esc(makeModel)}</span>
             </td>
             <td>
               <div class="wq-cell-main" title="${esc(c.claimant)}">${esc(c.claimant)}</div>
-              <span class="sub" title="${esc(c.insured || 'Third Party')} · ${esc(c.loss || c.type)}">${esc(c.insured || 'Third Party')} · ${esc(c.loss || c.type)}</span>
+              <span class="sub" title="${esc(c.insured || 'Third Party')}">${esc(c.insured || 'Third Party')}</span>
             </td>
-            <td>
-              <span class="chip dot" style="--c:${stageColor}">${esc(stageLabel)}</span>
-            </td>
-            <td>${TP.statusChip(c.status)}</td>
+            ${showStageCol ? `<td><span class="chip dot" style="--c:${stageColor}">${esc(stageLabel)}</span></td>` : ''}
+            <td>${TP.claimStatusChip(c)}</td>
             <td class="wq-col-center">${TP.slaChip(c, p.slug)}</td>
             <td>
               <div class="mono wq-due-val" style="color:${dueColor};font-weight:${isOverdueRow || isRiskRow ? '700' : '600'}">
@@ -816,6 +821,9 @@
             <td class="wq-next-act-cell">
               <div class="wq-next-act-txt" title="${esc(na.text)}">${esc(na.text)}</div>
             </td>
+            <td><div class="wq-cell-ellipsis" title="${esc(makeModel)}">${esc(makeModel)}</div></td>
+            <td><div class="wq-cell-ellipsis" title="${esc(lossLabel)}">${esc(lossLabel)}</div></td>
+            <td class="mono">${esc(lossDateDisplay)}</td>
             ${st.view === 'team' ? `<td><div class="wq-cell-ellipsis" title="${esc(TP.ownerOf(c, p))}">${esc(TP.ownerOf(c, p))}</div></td>` : ''}
             <td class="wq-actions-cell" style="white-space:nowrap;text-align:center">
               <div style="display:inline-flex;align-items:center;justify-content:center;gap:4px">

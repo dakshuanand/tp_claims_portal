@@ -28,6 +28,41 @@
 
   TP.TONES = { blue: '#2563eb', sky: '#0ea5e9', cyan: '#06b6d4', teal: '#14b8a6', indigo: '#6366f1', purple: '#8b5cf6', pink: '#ec4899', amber: '#f59e0b', orange: '#f97316', green: '#10b981', red: '#ef4444', gray: '#94a3b8' };
 
+  const VEH_COMMERCIAL = ['Tata 407 LPT', 'Ashok Leyland Dost+', 'Eicher Pro 2049', 'Mahindra Bolero Pik-Up', 'Tata Ace Gold'];
+  const VEH_BUS_TOURS = ['Ashok Leyland Lynx', 'Force Traveller 3350', 'Tata Starbus Urban', 'BharatBenz 1017 Coach'];
+  const VEH_CAR_CAB = ['Maruti Suzuki Dzire VXi', 'Hyundai Creta 1.5 SX', 'Maruti Suzuki Swift VXi', 'Toyota Innova Crysta'];
+  TP.makeModelOf = (c) => {
+    if (!c) return '—';
+    if (c.makeModel) return c.makeModel;
+    if (c.vehicleInfo && c.vehicleInfo.makeModel) return c.vehicleInfo.makeModel;
+    const h = hash(c.id || c.slug || String(c.n || ''));
+    const ins = String(c.insured || '').toLowerCase();
+    if (/transport|logistic|carrier|roadline|cargo|freight|builder/.test(ins)) return VEH_COMMERCIAL[h % VEH_COMMERCIAL.length];
+    if (/travel|tour|bus/.test(ins)) return VEH_BUS_TOURS[h % VEH_BUS_TOURS.length];
+    return VEH_CAR_CAB[h % VEH_CAR_CAB.length];
+  };
+
+  TP.claimWorkflowStatusOf = (c) => {
+    if (!c || typeof c !== 'object') {
+      const st = TP.STATUS[c];
+      return { key: c || 'in_progress', label: st ? st.label : 'In Progress', cls: 'st-in-progress' };
+    }
+    if (c.status === 'closed') return { key: 'closed', label: 'Closed', cls: 'st-closed' };
+    if (c.status === 'repudiated') return { key: 'repudiated', label: 'Repudiated', cls: 'st-repudiated' };
+    if (c._returned || c.status === 'payment_failed' || (c.status === 'policy_validation' && c.n % 6 === 0) || (c.status === 'ws_due' && c.n % 5 === 0)) {
+      return { key: 'returned', label: 'Returned', cls: 'st-returned' };
+    }
+    if (c.onHold) return { key: 'on_hold', label: 'On Hold', cls: 'st-on-hold' };
+    if (c.status === 'reopened' || c._resubmitted || (c.n % 7 === 0 && !['intimated', 'nbnr', 'closed', 'repudiated'].includes(c.status))) {
+      return { key: 'resubmitted', label: 'Resubmitted', cls: 'st-resubmitted' };
+    }
+    if (c.status === 'intimated' || c.status === 'nbnr') return { key: 'not_started', label: 'Not Started', cls: 'st-not-started' };
+    if (['pending_approval', 'payment_initiated', 'award_compliance', 'recovery_pending', 'lok_adalat', 'paid'].includes(c.status)) {
+      return { key: 'in_process', label: 'In Process', cls: 'st-in-process' };
+    }
+    return { key: 'in_progress', label: 'In Progress', cls: 'st-in-progress' };
+  };
+
   /* Chart stages (catalogue stages grouped into 6 lifecycle buckets) */
   TP.STAGES = [
     { key: 'Intimation', color: '#2563eb' }, { key: 'Validation', color: '#06b6d4' }, { key: 'Investigation', color: '#14b8a6' },
@@ -128,12 +163,15 @@
       const isPreInv = ['intimated', 'nbnr', 'policy_validation', 'registered'].includes(status);
       const litigated = LEGAL.has(status) || ((st.stage === 'Settlement' || st.stage === 'Closure' || st.stage === 'Archive') && rnd() < .55);
       const claimReserve = isPreReg ? 0 : reserve;
+      const insuredName = pick(INSURED, rnd);
+      const claimId = 'IN2025/' + pad(n, 5);
       claims.push({
-        id: 'IN2025/' + pad(n, 5), slug: 'IN2025-' + pad(n, 5), n, claimant, age: 18 + Math.floor(rnd() * 55), gender: rnd() < .62 ? 'Male' : 'Female',
+        id: claimId, slug: 'IN2025-' + pad(n, 5), n, claimant, age: 18 + Math.floor(rnd() * 55), gender: rnd() < .62 ? 'Male' : 'Female',
         type, loss, status, stage: st.stage, priority, reserve: claimReserve, city: pl.city, ps: pl.ps, court: litigated ? pl.court : null, st: pl.st,
         policy: status === 'nbnr' ? null : ('POL/MTR/' + (2024 + Math.floor(rnd() * 2)) + '/' + pad(Math.floor(rnd() * 900000 + 100000), 6)),
         vehicle: pl.rto + ' ' + String.fromCharCode(65 + Math.floor(rnd() * 26)) + String.fromCharCode(65 + Math.floor(rnd() * 26)) + ' ' + pad(Math.floor(rnd() * 9000 + 1000), 4),
-        insured: pick(INSURED, rnd), driver: isPreInv ? null : (pick(FIRST, rnd) + ' ' + pick(LAST, rnd)),
+        makeModel: TP.makeModelOf({ id: claimId, n, insured: insuredName }),
+        insured: insuredName, driver: isPreInv ? null : (pick(FIRST, rnd) + ' ' + pick(LAST, rnd)),
         occupation: null, monthlyIncome: null, hospital: null, driverDl: null, driverRelationship: null, legalHeirs: [],
         firNo: isPreReg && rnd() < 0.4 ? null : ('FIR ' + pad(Math.floor(rnd() * 900 + 100), 3) + '/' + (2025 - Math.floor(age / 365))),
         caseNo: litigated ? ('MCOP ' + pad(Math.floor(rnd() * 900 + 100), 3) + '/' + (2025 - Math.floor(age / 365))) : null,

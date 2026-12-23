@@ -784,18 +784,20 @@
                   </div>
                   <div class="cc-table-wrap">
                     <table class="cc-table">
-                      <thead><tr><th>Claim</th><th>Claimant</th><th>Loss Type</th><th>Status</th><th>Handler</th><th>Reserve</th></tr></thead>
+                      <thead><tr><th>Claim</th><th>Claimant</th><th>Status</th><th>Handler</th><th>Reserve</th><th>Make / Model</th><th>Loss Type</th><th>Loss Date</th></tr></thead>
                       <tbody>
                         ${linked.map(c => `
                           <tr>
                             <td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
                             <td>${esc(c.claimant)}</td>
-                            <td>${esc(c.loss)}</td>
-                            <td>${TP.statusChip(c.status)}</td>
+                            <td>${TP.claimStatusChip(c)}</td>
                             <td>${esc(c.handler || 'Unassigned')}</td>
                             <td class="mono">₹${Number(c.reserve).toFixed(1)}L</td>
+                            <td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>
+                            <td>${esc(c.loss || '—')}</td>
+                            <td class="mono">${TP.fmtDate(c.accDate)}</td>
                           </tr>
-                        `).join('') || '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:8px">No claims tagged yet.</td></tr>'}
+                        `).join('') || '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:8px">No claims tagged yet.</td></tr>'}
                       </tbody>
                     </table>
                   </div>
@@ -1054,7 +1056,7 @@
           </div>
           <div class="rp-table-scroll">
             <table class="rp-table rp-table--sticky-act">
-              <thead><tr><th class="rp-col-claim">Claim</th><th>Claimant &amp; Loss</th><th>Stage</th><th>Handler</th><th class="rp-col-sla">SLA Status</th><th class="rp-col-sla">Auto-Escalation Step</th><th class="rp-col-act">Actions</th></tr></thead>
+              <thead><tr><th class="rp-col-claim">Claim</th><th>Claimant &amp; Loss</th><th>Handler</th><th class="rp-col-sla">SLA Status</th><th class="rp-col-sla">Auto-Escalation Step</th><th class="rp-col-act">Actions</th></tr></thead>
               <tbody>
                 ${breachedAndRisk.slice((page - 1) * 12, page * 12).map(c => {
                   const s = TP.sla(c, p.slug);
@@ -1063,7 +1065,6 @@
                     <tr>
                       <td class="rp-col-claim"><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${esc(c.slug)}">${esc(c.id)}</a></td>
                       <td>${esc(c.claimant)} · <span style="color:var(--muted)">${esc(c.loss)}</span></td>
-                      <td>${esc(c.stage)}</td>
                       <td>${esc(c.handler || 'Unassigned')}</td>
                       <td class="rp-col-sla">${TP.slaChip(c, p.slug)}</td>
                       <td class="rp-col-sla"><span class="cc-pill ${s.state === 'breached' ? 'cc-pill-red' : 'cc-pill-amber'}">${esc(step)}</span></td>

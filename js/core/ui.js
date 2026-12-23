@@ -59,6 +59,13 @@
   TP.num = (n) => Number(n).toLocaleString('en-IN');
   TP.initials = (n) => n.replace(/Dr\.|Adv\./g, '').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
   TP.statusChip = (k) => { const s = TP.STATUS[k]; return `<span class="chip dot" style="--c:${TP.TONES[s.tone]}">${esc(s.label)}</span>`; };
+  TP.claimStatusChip = (cOrKey) => {
+    const c = cOrKey && typeof cOrKey === 'object' ? cOrKey : { status: cOrKey, n: 1 };
+    const wf = TP.claimWorkflowStatusOf ? TP.claimWorkflowStatusOf(c) : { label: (TP.STATUS[c.status] && TP.STATUS[c.status].label) || 'In Progress', cls: 'st-in-progress' };
+    const sub = TP.STATUS[c.status] ? TP.STATUS[c.status].label : '';
+    const tip = sub && sub.toLowerCase() !== wf.label.toLowerCase() ? `${wf.label} · ${sub}` : wf.label;
+    return `<span class="tp-status-badge ${wf.cls}" title="${esc(tip)}">${esc(wf.label)}</span>`;
+  };
   TP.prioChip = (p) => `<span class="prio" style="--c:${TP.PRIORITY[p]}"><i></i>${p}</span>`;
   TP.slaChip = (c, slug) => { const s = TP.sla(c, slug); if (s.state === 'na') return '<span class="chip">—</span>'; return `<span class="chip" style="--c:${TP.SLA_COLOR[s.state]}">${s.label}</span>`; };
   TP.chip = (t, c) => `<span class="chip" style="--c:${c || '#64748b'}">${esc(t)}</span>`;

@@ -245,14 +245,16 @@
           { key: 'nbnr', label: 'NBNR (Missing Policy)', fn: c => c.status === 'nbnr' },
           { key: 'edar', label: 'e-DAR / Summons', fn: c => !!c.firNo || c.litigated }
         ],
-        cols: ['Claim', 'Claimant & Loss Type', 'Policy / Vehicle', 'Accident Date', 'Status', 'SLA'],
+        cols: ['Claim', 'Claimant', 'Policy / Vehicle', 'Status', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => [
           `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(c.type)}</div></td>`,
-          `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.loss)}</div></td>`,
+          `<td><b>${esc(c.claimant)}</b></td>`,
           `<td><span class="mono">${esc(c.policy || 'Policy missing')}</span><div style="font-size:10.5px;color:var(--muted)">${esc(c.vehicle)}</div></td>`,
-          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`,
-          `<td>${TP.statusChip(c.status)}</td>`,
-          `<td>${TP.slaChip(c, p.slug)}</td>`
+          `<td>${TP.claimStatusChip(c)}</td>`,
+          `<td>${TP.slaChip(c, p.slug)}</td>`,
+          `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+          `<td>${esc(c.loss)}</td>`,
+          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
         ],
         actionLabel: (c) => c.status === 'nbnr' ? 'Attach Policy' : 'Register',
         actionKey: 'register',
@@ -278,14 +280,16 @@
           { key: 'griev', label: 'CRM Grievances', fn: c => c.n % 4 === 0 || (c._crmLogs && c._crmLogs.length) },
           { key: 'nbnr', label: 'Without Policy No.', fn: c => !c.policy || c.status === 'nbnr' }
         ],
-        cols: ['Claim', 'Claimant & Contact', 'Policy / Vehicle', 'Status', 'Stage', 'SLA'],
+        cols: ['Claim', 'Claimant & Contact', 'Policy / Vehicle', 'Status', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => [
           `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a></td>`,
           `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">Mob: ${esc(c.mobileNo || 'Not captured')}</div></td>`,
           `<td><span class="mono">${esc(c.policy || 'Policy not captured')}</span><div style="font-size:10.5px;color:var(--muted)">${esc(c.vehicle)}</div></td>`,
-          `<td>${TP.statusChip(c.status)}</td>`,
-          `<td>${esc(c.stage)}</td>`,
-          `<td>${TP.slaChip(c, p.slug)}</td>`
+          `<td>${TP.claimStatusChip(c)}</td>`,
+          `<td>${TP.slaChip(c, p.slug)}</td>`,
+          `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+          `<td>${esc(c.loss)}</td>`,
+          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
         ],
         actionLabel: () => 'Log Call / CRM',
         actionKey: 'crm_call',
@@ -308,16 +312,19 @@
           { key: 'repudiated', label: 'Repudiations', fn: c => c.status === 'repudiated' },
           { key: 'reopened', label: 'Reopen Requests', fn: c => c.status === 'reopened' }
         ],
-        cols: ['Claim', 'Claimant & Loss', 'Approval Level', 'Reserve', 'Status', 'SLA'],
+        cols: ['Claim', 'Claimant', 'Approval Level', 'Reserve', 'Status', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => {
           const lv = Number(c.reserve) >= 35 ? 'National / Committee' : Number(c.reserve) >= 15 ? 'Zonal / Technical' : 'Branch DoA';
           return [
             `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a></td>`,
-            `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.loss)}</div></td>`,
+            `<td><b>${esc(c.claimant)}</b></td>`,
             `<td><span class="cc-pill cc-pill-blue">${lv}</span></td>`,
             `<td class="mono"><b>${TP.fmtReserve(c)}</b></td>`,
-            `<td>${TP.statusChip(c.status)}</td>`,
-            `<td>${TP.slaChip(c, p.slug)}</td>`
+            `<td>${TP.claimStatusChip(c)}</td>`,
+            `<td>${TP.slaChip(c, p.slug)}</td>`,
+            `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+            `<td>${esc(c.loss)}</td>`,
+            `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
           ];
         },
         actionLabel: () => 'Decide',
@@ -340,14 +347,17 @@
           { key: 'quantum_assessment', label: 'Quantum Computation', fn: c => c.status === 'quantum_assessment' },
           { key: 'fatal', label: 'Death / Disability', fn: c => c.loss === 'Death' || c.loss === 'Grievous Injury' }
         ],
-        cols: ['Claim', 'Claimant & Loss', 'Driver / Vehicle', 'Status', 'Reserve', 'SLA'],
+        cols: ['Claim', 'Claimant', 'Driver / Vehicle', 'Status', 'Reserve', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => [
           `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a></td>`,
-          `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.loss)}</div></td>`,
+          `<td><b>${esc(c.claimant)}</b></td>`,
           `<td>${esc(c.vehicle)}<div style="font-size:10.5px;color:var(--muted)">${esc(c.driver || 'Driver check')}</div></td>`,
-          `<td>${TP.statusChip(c.status)}</td>`,
+          `<td>${TP.claimStatusChip(c)}</td>`,
           `<td class="mono"><b>${TP.fmtReserve(c)}</b></td>`,
-          `<td>${TP.slaChip(c, p.slug)}</td>`
+          `<td>${TP.slaChip(c, p.slug)}</td>`,
+          `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+          `<td>${esc(c.loss)}</td>`,
+          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
         ],
         actionLabel: () => 'Assess',
         actionKey: 'assess_liab',
@@ -376,14 +386,17 @@
           { key: 'under_trial', label: 'Under Trial', fn: c => c.status === 'under_trial' },
           { key: 'awards', label: 'Awards & Appeals', fn: c => ['award_passed', 'award_compliance', 'appeal'].includes(c.status) }
         ],
-        cols: ['Claim', 'MCOP / Court', 'Advocate', 'Hearing Date', 'Status', 'SLA'],
+        cols: ['Claim', 'MCOP / Court', 'Advocate', 'Hearing Date', 'Status', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => [
           `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(c.claimant)}</div></td>`,
           `<td><b>${esc(c.caseNo || 'Summons')}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.court || c.city)}</div></td>`,
           `<td>${esc(c.advocate || 'To appoint')}</td>`,
           `<td class="mono">${c.nextHearing ? 'Scheduled: ' + TP.fmtDate(c.nextHearing) : (c.hearing ? TP.fmtDate(c.hearing) : '—')}</td>`,
-          `<td>${TP.statusChip(c.status)}</td>`,
-          `<td>${TP.slaChip(c, p.slug)}</td>`
+          `<td>${TP.claimStatusChip(c)}</td>`,
+          `<td>${TP.slaChip(c, p.slug)}</td>`,
+          `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+          `<td>${esc(c.loss)}</td>`,
+          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
         ],
         actionLabel: () => isAdv ? 'Update Case' : 'Legal Review',
         actionKey: 'advocate_update',
@@ -404,14 +417,17 @@
           { key: 'under_investigation', label: 'Spot Inspection Pending', fn: c => c.status === 'under_investigation' },
           { key: 'quantum_assessment', label: 'Repair Estimate & Depreciation', fn: c => c.status === 'quantum_assessment' }
         ],
-        cols: ['Claim', 'Claimant & City', 'TP Property / Vehicle', 'Reserve Estimate', 'Status', 'SLA'],
+        cols: ['Claim', 'Claimant & City', 'TP Property / Vehicle', 'Reserve Estimate', 'Status', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => [
           `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a></td>`,
           `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.city)}</div></td>`,
-          `<td><span class="mono">${esc(c.vehicle)}</span><div style="font-size:10.5px;color:var(--muted)">TP Property Damage</div></td>`,
+          `<td><span class="mono">${esc(c.vehicle)}</span></td>`,
           `<td class="mono"><b>${TP.fmtReserve(c)}</b></td>`,
-          `<td>${TP.statusChip(c.status)}</td>`,
-          `<td>${TP.slaChip(c, p.slug)}</td>`
+          `<td>${TP.claimStatusChip(c)}</td>`,
+          `<td>${TP.slaChip(c, p.slug)}</td>`,
+          `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+          `<td>${esc(c.loss)}</td>`,
+          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
         ],
         actionLabel: () => 'Submit Survey',
         actionKey: 'survey_submit',
@@ -434,14 +450,17 @@
           { key: 'award_compliance', label: 'Award Deposits', fn: c => c.status === 'award_compliance' },
           { key: 'paid', label: 'Paid', fn: c => c.status === 'paid' }
         ],
-        cols: ['Claim', 'Payee / Claimant', 'Payable Reserve', 'Status', 'UTR / Bank', 'SLA'],
+        cols: ['Claim', 'Payee / Claimant', 'Payable Reserve', 'Status', 'UTR / Bank', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => [
           `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a></td>`,
           `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.court || c.city)}</div></td>`,
           `<td class="mono"><b>${TP.fmtReserve(c)}</b></td>`,
-          `<td>${TP.statusChip(c.status)}</td>`,
+          `<td>${TP.claimStatusChip(c)}</td>`,
           `<td class="mono">${esc(c._utr || (c.status === 'paid' ? 'UTR Verified' : 'Penny-drop Ready'))}</td>`,
-          `<td>${TP.slaChip(c, p.slug)}</td>`
+          `<td>${TP.slaChip(c, p.slug)}</td>`,
+          `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+          `<td>${esc(c.loss)}</td>`,
+          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
         ],
         actionLabel: (c) => c.status === 'payment_failed' ? 'Reissue' : (c.status === 'paid' ? 'Receipt' : 'Pay'),
         actionKey: 'finance_pay',
@@ -490,16 +509,19 @@
           { key: 'obs', label: 'Observations Raised', fn: c => c._qcResult === 'Observation Raised' || (!c._qcResult && c.n % 7 === 0) },
           { key: 'paid', label: 'Pre-Closure Paid', fn: c => c.status === 'paid' }
         ],
-        cols: ['Claim', 'Claimant & Loss', 'Handler', 'Reserve / Paid', 'Status', 'QC Audit Result'],
+        cols: ['Claim', 'Claimant', 'Handler', 'Reserve / Paid', 'Status', 'QC Audit Result', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => {
           const res = c._qcResult || (c.n % 7 === 0 ? 'Observation Raised' : 'Passed');
           return [
             `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a></td>`,
-            `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.loss)}</div></td>`,
+            `<td><b>${esc(c.claimant)}</b></td>`,
             `<td>${esc(c.handler || 'Unassigned')}</td>`,
             `<td class="mono">${TP.fmtReserve(c)}</td>`,
-            `<td>${TP.statusChip(c.status)}</td>`,
-            `<td><span class="cc-pill ${res === 'Passed' ? 'cc-pill-green' : 'cc-pill-amber'}">${esc(res)}</span></td>`
+            `<td>${TP.claimStatusChip(c)}</td>`,
+            `<td><span class="cc-pill ${res === 'Passed' ? 'cc-pill-green' : 'cc-pill-amber'}">${esc(res)}</span></td>`,
+            `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+            `<td>${esc(c.loss)}</td>`,
+            `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
           ];
         },
         actionLabel: () => 'Audit',
@@ -521,14 +543,17 @@
           { key: 'fraud', label: 'SIU Watchlist / Fraud', fn: c => !!c.fraudTrigger },
           { key: 'legal', label: 'Legal Feedback Loop', fn: c => c.litigated }
         ],
-        cols: ['Claim', 'Claimant & Accident Spot', 'Watchlist / SIU', 'Investigator', 'Status', 'SLA'],
+        cols: ['Claim', 'Claimant & Accident Spot', 'Watchlist / SIU', 'Investigator', 'Status', 'SLA', 'Make / Model', 'Loss Type', 'Loss Date'],
         rowCells: (c) => [
           `<td><a class="cc-claim-link mono" href="#/p/${p.slug}/claim/${c.slug}">${esc(c.id)}</a></td>`,
           `<td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.city)} · ${esc(c.ps || 'PS')}</div></td>`,
           `<td>${c.fraudTrigger ? '<span class="cc-pill cc-pill-red">Fraud Trigger / Watchlist</span>' : `<span class="cc-pill cc-pill-slate">${esc(c._siuStatus || 'Standard Referral')}</span>`}</td>`,
           `<td>${esc(c._assignedInvestigator || 'Southern Motor Investigations')}</td>`,
-          `<td>${TP.statusChip(c.status)}</td>`,
-          `<td>${TP.slaChip(c, p.slug)}</td>`
+          `<td>${TP.claimStatusChip(c)}</td>`,
+          `<td>${TP.slaChip(c, p.slug)}</td>`,
+          `<td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td>`,
+          `<td>${esc(c.loss)}</td>`,
+          `<td class="mono">${TP.fmtDate(c.accDate)}</td>`
         ],
         actionLabel: () => 'Manage SIU',
         actionKey: 'siu_dispose',
@@ -678,14 +703,14 @@
               id: 'mis-samp',
               scrollCls: 'rp-table-scroll--split',
               toolbarHtml: `<h3>Portfolio Inspection Register</h3>`,
-              cols: ['Claim', 'Claimant', 'Loss Type', 'Status', 'Reserve', 'Inspect'],
+              cols: ['Claim', 'Claimant', 'Status', 'Reserve', 'Make / Model', 'Loss Type', 'Loss Date', 'Inspect'],
               allRows: sampFiltered,
               page: sampPage,
               size: 10,
               noun: 'claims',
-              minWidth: 540,
+              minWidth: 720,
               stickyActions: true,
-              rowHtml: c => `<tr><td class="mono"><b>${esc(c.id)}</b></td><td>${esc(c.claimant)}</td><td>${esc(c.loss)}</td><td>${TP.statusChip(c.status)}</td><td class="mono">${TP.fmtReserve(c)}</td><td><a class="icon-btn" href="#/p/${p.slug}/claim/${c.slug}" title="View Claim 360">${icon('eye', 14)}</a></td></tr>`
+              rowHtml: c => `<tr><td class="mono"><b>${esc(c.id)}</b></td><td>${esc(c.claimant)}</td><td>${TP.claimStatusChip(c)}</td><td class="mono">${TP.fmtReserve(c)}</td><td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td><td>${esc(c.loss)}</td><td class="mono">${TP.fmtDate(c.accDate)}</td><td><a class="icon-btn" href="#/p/${p.slug}/claim/${c.slug}" title="View Claim 360">${icon('eye', 14)}</a></td></tr>`
             })}
           </div>
         </div>`;
@@ -748,9 +773,9 @@
         tableHtml = renderTableCard({
           id: 'adm-exc',
           toolbarHtml: `<div class="rp-toolbar"><input type="text" id="adm-q" class="select sm" style="min-width:220px" placeholder="Search claim, claimant…" value="${esc(qText)}"></div>`,
-          cols: ['Claim', 'Claimant', 'Exception Type', 'Status', 'Reserve', 'Inspect'],
+          cols: ['Claim', 'Claimant', 'Exception Type', 'Status', 'Reserve', 'Make / Model', 'Loss Type', 'Loss Date', 'Inspect'],
           allRows: rows, page, size: 12, noun: 'exceptions', stickyActions: true,
-          rowHtml: c => `<tr><td class="mono"><b>${esc(c.id)}</b></td><td>${esc(c.claimant)}</td><td>${c.status === 'nbnr' ? 'NBNR Missing Policy' : 'Payment Failure / Return'}</td><td>${TP.statusChip(c.status)}</td><td class="mono">${TP.fmtReserve(c)}</td><td><a class="icon-btn" href="#/p/${p.slug}/claim/${c.slug}" title="View Claim">${icon('eye', 14)}</a></td></tr>`
+          rowHtml: c => `<tr><td class="mono"><b>${esc(c.id)}</b></td><td>${esc(c.claimant)}</td><td>${c.status === 'nbnr' ? 'NBNR Missing Policy' : 'Payment Failure / Return'}</td><td>${TP.claimStatusChip(c)}</td><td class="mono">${TP.fmtReserve(c)}</td><td>${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</td><td>${esc(c.loss)}</td><td class="mono">${TP.fmtDate(c.accDate)}</td><td><a class="icon-btn" href="#/p/${p.slug}/claim/${c.slug}" title="View Claim">${icon('eye', 14)}</a></td></tr>`
         });
       } else if (tab === 'matrices') {
         const rows = TP.AUTHORITY_MATRIX || [];

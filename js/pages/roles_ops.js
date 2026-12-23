@@ -71,7 +71,7 @@
                   <td><a class="cc-claim-link mono" href="#/p/intimation_user/claim/${c.slug}">${esc(c.id)}</a></td>
                   <td><span class="chip">${esc(c._channel || (c.firNo ? 'e-DAR / FAR' : 'Portal'))}</span><div style="font-size:10.5px;color:var(--muted)">${esc(c.firNo || 'No FIR')}</div></td>
                   <td><b>${esc(c.claimant)}</b><div class="mono" style="font-size:10.5px;color:var(--muted)">${esc(c.vehicle)}</div></td>
-                  <td>${TP.statusChip(c.status)}</td>
+                  <td>${TP.claimStatusChip(c)}</td>
                   <td>${eyeLink('intimation_user', c)}</td>
                 </tr>`
             })}
@@ -330,7 +330,7 @@
             id: 'cc-csi',
             toolbarHtml: `<div class="rp-toolbar"><input type="text" id="csi-q" class="select sm" style="min-width:280px" placeholder="Search Claim ID, Policy, Vehicle No or Claimant name…" value="${esc(q)}"></div>`,
             scrollCls: 'rp-table-scroll--sub',
-            cols: ['Claim', 'Claimant &amp; Policy', 'Vehicle &amp; Court', 'Stage / Status', 'Designated Handler', 'Caller Actions'],
+            cols: ['Claim', 'Claimant &amp; Policy', 'Vehicle &amp; Court', 'Status', 'Designated Handler', 'Caller Actions'],
             allRows: hits, page, size: 12, noun: 'matching claims',
             emptyMsg: 'Enter search text to retrieve claim status for the caller.',
             rowHtml: c => `
@@ -338,7 +338,7 @@
                 <td><a class="cc-claim-link mono" href="#/p/call_centre/claim/${c.slug}">${esc(c.id)}</a></td>
                 <td><b>${esc(c.claimant)}</b><div class="mono" style="font-size:10.5px;color:var(--muted)">${esc(c.policy || 'NBNR')}</div></td>
                 <td><span class="mono">${esc(c.vehicle)}</span><div style="font-size:10.5px;color:var(--muted)">${esc(c.court)}</div></td>
-                <td>${TP.statusChip(c.status)}<div style="font-size:10.5px;color:var(--muted)">${esc(c.stage)}</div></td>
+                <td>${TP.claimStatusChip(c)}</td>
                 <td>${esc(c.handler || 'Queue Pool')}</td>
                 <td style="white-space:nowrap">${eyeLink('call_centre', c)} <button type="button" class="btn sm" data-csi-sms="${esc(c.slug)}">Send Status SMS</button> <button type="button" class="btn sm primary" data-csi-cb="${esc(c.slug)}">Callback</button></td>
               </tr>`

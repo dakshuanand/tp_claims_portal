@@ -3775,10 +3775,11 @@
                 <th>Claimant Name</th>
                 <th>Policy Number</th>
                 <th>Vehicle Reg</th>
-                <th>Accident Date</th>
                 <th>MACT Case No</th>
-                <th>Stage</th>
                 <th>Status</th>
+                <th>Make / Model</th>
+                <th>Loss Type</th>
+                <th>Loss Date</th>
                 <th style="text-align:right">Action</th>
               </tr>
             </thead>
@@ -3792,7 +3793,7 @@
                   </td>
                   <td>
                     <div style="font-weight:600;color:var(--text)">${esc(c.claimant)}</div>
-                    <small style="color:var(--muted);font-size:10.5px">${esc(c.loss || c.type)}</small>
+                    <small style="color:var(--muted);font-size:10.5px">${esc(c.insured || c.type || '')}</small>
                   </td>
                   <td>
                     <span class="mono" style="font-size:12px;color:var(--text-2)">${esc(c.policy)}</span>
@@ -3801,16 +3802,19 @@
                     <span class="mono" style="font-weight:600;font-size:12px">${esc(c.vehicle)}</span>
                   </td>
                   <td>
-                    <span style="font-size:12px;color:var(--text-2);white-space:nowrap">${TP.fmtDate(c.accDate)}</span>
-                  </td>
-                  <td>
                     ${c.caseNo ? `<span class="mono" style="font-size:11.5px;font-weight:600">${esc(c.caseNo)}</span>` : '<span style="color:var(--muted)">—</span>'}
                   </td>
                   <td>
-                    <span class="chip" style="font-size:10.5px;--c:${TP.STAGES.find(s => s.key === c.stage)?.color || '#2563eb'}">${esc(c.stage)}</span>
+                    ${TP.claimStatusChip(c)}
                   </td>
                   <td>
-                    ${TP.statusChip(c.status)}
+                    <span style="font-size:12px;color:var(--text);white-space:nowrap">${esc(TP.makeModelOf ? TP.makeModelOf(c) : (c.makeModel || '—'))}</span>
+                  </td>
+                  <td>
+                    <span style="font-size:12px;color:var(--text-2);white-space:nowrap">${esc(c.loss || c.type || '—')}</span>
+                  </td>
+                  <td>
+                    <span style="font-size:12px;color:var(--text-2);white-space:nowrap">${TP.fmtDate(c.accDate)}</span>
                   </td>
                   <td style="text-align:right">
                     <a href="#/p/${p.slug}/claim/${c.slug}" class="btn sm primary" data-act="open-claim" data-slug="${c.slug}" style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:3px 10px;text-decoration:none">

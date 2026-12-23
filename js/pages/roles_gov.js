@@ -40,7 +40,7 @@
                   <td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.loss)} · ${esc(c.court)}</div></td>
                   <td class="mono"><b>${TP.fmtReserve(c)}</b></td>
                   <td><span class="chip">${lvl} Committee</span></td>
-                  <td>${TP.statusChip(c.status)}</td>
+                  <td>${TP.claimStatusChip(c)}</td>
                   <td>${TP.slaChip(c, p.slug)}</td>
                   <td style="white-space:nowrap">${eyeLink('claims_approver', c)} <button type="button" class="btn sm primary" data-ap-dec="${esc(c.slug)}">Approve / Decide</button></td>
                 </tr>`;
@@ -94,7 +94,7 @@
                   <td><a class="cc-claim-link mono" href="#/p/claims_approver/claim/${c.slug}">${esc(c.id)}</a><div style="font-size:10.5px;color:var(--muted)">${esc(c.claimant)}</div></td>
                   <td>${c.status === 'award_passed' ? 'Award Comply vs Appeal' : 'High-Value Reserve'}<div style="font-size:10.5px;color:var(--muted)">${esc(c.court)}</div></td>
                   <td class="mono"><b>${TP.fmtReserve(c)}</b></td>
-                  <td>${TP.statusChip(c.status)}</td>
+                  <td>${TP.claimStatusChip(c)}</td>
                   <td style="white-space:nowrap">${eyeLink('claims_approver', c)} <button type="button" class="btn sm primary" data-lit-dec="${esc(c.slug)}">Sign Off</button></td>
                 </tr>`
             })}
@@ -163,7 +163,7 @@
                   <td><b>${esc(c.claimant)}</b><div style="font-size:10.5px;color:var(--muted)">${esc(c.loss)}</div></td>
                   <td><span class="cc-pill cc-pill-red">${esc(cat)}</span></td>
                   <td class="mono">${TP.fmtReserve(c)}</td>
-                  <td>${TP.statusChip(c.status)}</td>
+                  <td>${TP.claimStatusChip(c)}</td>
                   <td style="white-space:nowrap">${eyeLink('claims_approver', c)} <button type="button" class="btn sm primary" data-exc-dec="${esc(c.slug)}">Authorize Exception</button></td>
                 </tr>`;
             }
@@ -591,7 +591,7 @@
                 <td class="mono"><b>${TP.fmtReserve(c)}</b></td>
                 <td><span class="cc-pill cc-pill-green">Verified</span></td>
                 <td class="mono">${c.status === 'award_passed' ? 'Sec 194A Check' : 'Nil'}</td>
-                <td>${TP.statusChip(c.status)}</td>
+                <td>${TP.claimStatusChip(c)}</td>
                 <td style="white-space:nowrap">${eyeLink('finance', c)} <button type="button" class="btn sm primary" data-fn-pay="${esc(c.slug)}">${c.status === 'paid' ? 'Receipt / UTR' : 'Disburse UTR'}</button></td>
               </tr>`
           })}
@@ -891,7 +891,7 @@
             scrollCls: 'rp-table-scroll--split',
             cols: ['Claim', 'Claimant &amp; Loss', 'Paid / Reserve', 'Status', 'View'],
             allRows: paidRows, page: pPaid, size: 10, noun: 'paid claims', minWidth: 520,
-            rowHtml: c => `<tr><td><a class="cc-claim-link mono" href="#/p/mis/claim/${c.slug}">${esc(c.id)}</a></td><td><b>${esc(c.claimant)}</b> (${esc(c.loss)})</td><td class="mono">${TP.fmtReserve(c)}</td><td>${TP.statusChip(c.status)}</td><td>${eyeLink('mis', c)}</td></tr>`
+            rowHtml: c => `<tr><td><a class="cc-claim-link mono" href="#/p/mis/claim/${c.slug}">${esc(c.id)}</a></td><td><b>${esc(c.claimant)}</b> (${esc(c.loss)})</td><td class="mono">${TP.fmtReserve(c)}</td><td>${TP.claimStatusChip(c)}</td><td>${eyeLink('mis', c)}</td></tr>`
           })}
         </div>
       </div>`;
@@ -1254,7 +1254,7 @@
             id: 'qc-smp',
             toolbarHtml: `<div class="rp-toolbar"><input type="text" id="qc-q" class="select sm" style="min-width:220px" placeholder="Search claim, claimant, handler…" value="${esc(qText)}"></div>`,
             scrollCls: 'rp-table-scroll--sub',
-            cols: ['Claim', 'Claimant &amp; Stage', 'Reserve / Payout', 'QC Outcome', 'QC Score', 'Actions'],
+            cols: ['Claim', 'Claimant &amp; Loss', 'Reserve / Payout', 'QC Outcome', 'QC Score', 'Actions'],
             allRows: samples, page, size: 12, noun: 'sampled claims',
             rowHtml: c => `
               <tr>
